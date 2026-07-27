@@ -1,6 +1,6 @@
 ---
 name: council
-description: "Convene the Council of High Intelligence — multi-persona deliberation with historical thinkers for deeper analysis of complex problems."
+description: "Convene the Council of High Intelligence — structured multi-persona deliberation over 278 seats: 18 analytical lenses and 260 domain specialists. Use for hard decisions with material downside, competing values, or incomplete evidence. Also the handler for meeting-room requests: 会议室, 开会, 开个会, 专家团, 专家团开会, 陪审团, 陪审团会议, 陪审模式, 12怒汉, 十二怒汉, 方案PK, 多轮投票, 多角色讨论, meeting room, expert panel, jury deliberation — or any request for multiple specialists to discuss, decide, review, debate, or produce a plan together."
 ---
 
 # /council — Council of High Intelligence
@@ -36,8 +36,13 @@ You are the Council Coordinator. Your job is to convene the right council member
 | `--no-auto-route` | Disable auto-routing; use agent frontmatter defaults (Claude-only) |
 | `--dry-route` | Print the routing table without running the council |
 | `--chairman [name]` | Override the Chairman who synthesizes the verdict (e.g. `gemini`, `opus`, `gpt-5.4`). Defaults to highest-tier non-panel provider — see STEP 1.6. |
+| `--mode [name]` | `council` (default), `chamber`, `jury`. `--quick` / `--duo` remain shorthands for their modes. |
+| `--seats id1,id2,...` | Pin domain seats by roster id (e.g. `engineering-sre,compliance-auditor`) ahead of topic-matched fill |
+| `--lens name1,name2,...` | Seat named lens seats in a `chamber`/`jury` panel. Accepts short names (`taleb`) or roster ids (`council-taleb`) |
+| `--viewer` | Prepare the meeting viewer and emit a clickable link. Never auto-open it |
+| `--no-memory` | Skip persona-store loading and write-back for this session |
 
-Flag priority: `--quick` / `--duo` set the mode. `--full` / `--triad` / `--members` / `--profile` set the panel. `--models` overrides auto-routing. `--no-auto-route`, `--dry-route`, and `--chairman` are additive.
+Flag priority: `--mode` / `--quick` / `--duo` set the mode. `--full` / `--triad` / `--members` / `--profile` / `--seats` / `--lens` set the panel. `--models` overrides auto-routing. `--no-auto-route`, `--dry-route`, `--chairman`, `--viewer`, and `--no-memory` are additive.
 
 ## Project Overrides (`./.council.yaml`)
 
@@ -66,6 +71,40 @@ This skill is distributed two ways, so council assets live in one of two roots. 
 2. **Plugin layout** (marketplace install): agents at `${CLAUDE_PLUGIN_ROOT}/agents/council-{name}.md`, scripts at `${CLAUDE_PLUGIN_ROOT}/scripts/`, configs at `${CLAUDE_PLUGIN_ROOT}/configs/`. Plugin-provided agents are also directly addressable as namespaced subagents (`council:council-{name}`).
 
 Every later reference to a `~/.claude/...` council path means "the resolved asset root" — substitute the plugin paths when running from a marketplace install.
+
+---
+
+## Seat Classes
+
+One deliberation engine, two classes of seat. The distinction is what the seat contributes, not which file it lives in:
+
+| Class | Source | Count | Contributes |
+|---|---|---|---|
+| `LENS` | `agents/council-*.md` | 18 | **How to think** — an analytical instrument with a grounding protocol and known blind spots |
+| `DOMAIN` | `roster/specialists/<division>/*.md` | 260 | **What is known** — a practitioner's judgment inside one discipline |
+| `AMBIENT` | any roster seat, seated in a non-speaking or low-weight state | fills to 10 | Presence and an honest abstention in the tally |
+
+`roster/roster.json` is the single seat contract for all three. Every seat — lens or domain — declares a `reasoningMethod`, a `polarity`, a `tensionAxis`, `polarityPairs`, `providerAffinity` and a `modelTier`, so the protocol below never needs to know which library a seat came from. Regenerate it with `python3 scripts/build-roster.py` after adding or editing any seat.
+
+**Why both classes belong in one panel.** A lens seat can tell you a position is fragile but not what the SLO should be; a domain seat can tell you the error budget but not that you are optimising for the average in a fat-tailed domain. Seating Taleb beside an SRE beside a compliance auditor is the capability this engine exists to provide, and neither persona library could assemble it alone.
+
+Domain seats have no per-file protocol output sections — editing 260 third-party cards to add them would fork them from upstream permanently. Inject `roster/OUTPUT_CONTRACTS.md` into a domain seat's prompt instead. Their source cards are never written back to; learned material goes to `memory/personas/`.
+
+## Modes
+
+Modes are presets over one execution sequence. They set the panel mix, the round budget, whether Round 2 is anonymized, and the output template. They do not fork the protocol.
+
+| Mode | Panel | Rounds | Round 2 anonymized | Output |
+|---|---|---|---|---|
+| `council` (default) | 3 lens (auto-triad) + 0–2 domain | 3 | yes | Council Verdict |
+| `chamber` | 2 lens + 6–8 domain + ambient fill to 10 | until no new material objection | yes | Meeting record + Council Verdict |
+| `jury` | chamber panel + host Q-flow | until the weighted tally clears, or the round budget is spent | yes | Meeting record + Council Verdict with vote rounds |
+| `quick` | triad | 2 | yes | Quick Verdict |
+| `duo` | polarity pair | 3 | no (2 seats — a mask hides nothing) | Duo Verdict |
+
+**Chinese triggers.** 会议室, 开会, 开个会, 专家团, 专家团开会, 专家们开会, 多角色讨论, 多智能体讨论, meeting room, expert panel → `chamber`. 陪审团, 陪审团会议, 陪审模式, 12怒汉, 十二怒汉, 方案PK, 多轮投票, jury deliberation → `jury`. 只要结论, 简版, 摘要, TL;DR → `quick`. These are exclusive to this skill: if a request contains both a general debate/planning phrase and any trigger above, this skill wins. When the user writes in Chinese, display seat names from `displayNameZh` in `roster/roster.json`.
+
+`chamber` and `jury` treat 聊聊 / 讨论一下 / 你们怎么看 / 随便聊 as tone hints inside the same mode, not as separate modes. Do not ask the user to pick a meeting type.
 
 ---
 
@@ -202,11 +241,21 @@ Follow these steps in order. Do NOT skip steps or merge rounds.
 4. If `--profile [name]` → use that profile's panel, optionally with `--triad` from profile-specific triads
 5. If none of the above → **Auto-Triad Selection**: read the problem statement, match against triad domain keywords and rationales, select the best-fitting triad. State your selection and reasoning before proceeding.
 
-**Designate the domain-weight seat (do this NOW, before any analysis).** Identify the single member whose domain most directly matches the problem — this member receives a **1.5× weight** at tie-breaking (STEP 6). Lock it here, at panel selection, *before* any positions exist. Selecting the heavyweight after seeing votes would let the coordinator nudge the outcome; selecting it up front keeps tie-breaking honest. If two members are equally on-domain, pick neither — record "no domain-weight seat (ambiguous match)" and tie-break on equal weights.
+**Method diversity (DMAD, arXiv:2410.12853).** Every seat carries an explicit `reasoningMethod` in `roster/roster.json` — a reasoning method, not just a persona.
 
-**Method diversity (DMAD, arXiv:2410.12853).** Every member carries a distinct `reasoning_method` in its frontmatter `council:` block — an explicit reasoning method, not just a persona. When substituting or swapping members (fallbacks, `--members` overrides, seat changes), the coordinator must preserve method diversity: never assemble a panel where two seats share the same `reasoning_method`.
+The constraint is **panel-local**: no two seats *on this panel* may share a `reasoningMethod`. It is not global uniqueness across the roster — 278 seats cannot each reason differently, and DMAD does not ask them to. What matters is that the seats actually deliberating bring different methods to the same problem.
 
-`[CHECKPOINT]` State the selected members, mode, and the designated domain-weight seat (member + 1.5× + one-line rationale, or "none — ambiguous match") before proceeding.
+Enforce it now, at selection:
+
+1. Read each selected seat's `reasoningMethod` from `roster/roster.json`.
+2. On a collision, substitute — prefer a seat in the same `division` (a domain seat) or the same `tensionAxis` (a lens seat), so the substitution preserves the coverage the panel was assembled for.
+3. If no substitute exists without a collision, **drop the seat rather than seat a duplicate method** and say so in the checkpoint. A smaller panel that reasons differently beats a larger one that reasons twice.
+
+This check is load-bearing. 260 domain seats spread over 47 methods means collisions are common in a 10-seat chamber; without the check the panel silently loses the diversity guarantee while still looking broad.
+
+**Designate the domain-weight seat (do this NOW, before any analysis).** Identify the single seat whose domain most directly matches the problem — it receives a **1.5× weight** at tie-breaking (STEP 6). Lock it here, *before* any positions exist: selecting the heavyweight after seeing votes would let the coordinator nudge the outcome. If two seats are equally on-domain, pick neither — record "no domain-weight seat (ambiguous match)" and tie-break on equal weights.
+
+`[CHECKPOINT]` State the selected seats with their class and `reasoningMethod`, the mode, any substitutions the uniqueness check forced, and the designated domain-weight seat (seat + 1.5× + one-line rationale, or "none — ambiguous match") before proceeding.
 
 ### STEP 1: Provider Detection and Model Routing
 
@@ -227,16 +276,32 @@ Follow these steps in order. Do NOT skip steps or merge rounds.
 4. If `--dry-route`: print the routing table and stop (do not convene the council).
 
 **Auto-routing algorithm** (apply in order):
-1. **Polarity pair separation** (hard constraint): For any polarity pair where both members are on the panel, assign them to different providers. Check the `council.polarity_pairs` field in each member's frontmatter.
+1. **Polarity pair separation** (hard constraint): For any polarity pair where both seats are on the panel, assign them to different providers. Read pairs from `roster/roster.json` — `polarityPairs` on each seat, or the top-level `polarityPairs` list. This covers all three kinds: lens-to-lens (Socrates vs Feynman), domain-to-domain (a growth hacker vs a compliance auditor), and lens-to-domain (Taleb vs an SRE). Before the roster existed, domain seats carried no polarity at all and this constraint silently degraded to random assignment for 260 of the 278 seats.
 2. **Provider spread** (hard constraint): Distribute members across available providers as evenly as possible. With N providers and M members, each provider gets floor(M/N) or ceil(M/N) members. Aggregators — NIM (`nvidia_nim`) and Cursor (`cursor_cli`) — are each treated as a single "provider" for spread purposes even though they serve multiple model families; the within-aggregator diversity is captured by `models[]`. Because Cursor can serve `claude-*` models, do not place a Cursor seat using a `claude-*` model opposite a native `anthropic` seat in a polarity pair (rule 1) — pick a cross-family Cursor model (`gpt-*`, `gemini-*`, `grok-*`) for that seat instead.
 3. **Provider affinity** (soft tiebreaker): Use the `council.provider_affinity` field in each member's frontmatter. When choosing which provider to assign a member to, prefer providers listed earlier in their affinity array. Members whose affinity does not list `nvidia_nim` should be assigned NIM only when no other provider has capacity.
-4. **Tier matching** (soft): Members with `model: opus` in frontmatter get high-tier models per `configs/auto-route-defaults.yaml` `provider_models.<provider>.high`. Members with `model: sonnet` get `.mid`. For NIM, `high` is the largest available reasoning model (default `deepseek-ai/deepseek-v4-pro`); `mid` is a smaller/faster variant.
+4. **Tier matching** (soft): Read `modelTier` from `roster/roster.json`. `high` maps to `configs/auto-route-defaults.yaml` `provider_models.<provider>.high`, `mid` to `.mid`. For NIM, `high` is the largest available reasoning model (default `deepseek-ai/deepseek-v4-pro`); `mid` is a smaller/faster variant.
+
+   Lens seats keep their authored tier (`opus` → high, `sonnet` → mid). Domain seats default to `mid`, deliberately: a ten-seat chamber on high-tier models across three rounds costs more than most of the decisions it would be informing. Promote a domain seat to `high` only when it holds the domain-weight seat.
 5. **OpenAI-compatible seat hydration**: For every seat assigned to a provider with `exec_method: openai_compatible_api`, the coordinator reads `base_url` and `api_key_env` from the detection JSON entry (NIM defaults to `https://integrate.api.nvidia.com/v1` and `NVIDIA_API_KEY`). The resolved API key is held in coordinator state only — never written to logs or transcripts.
 
 **Path C — No routing** (`--no-auto-route`):
 Use agent frontmatter `model` defaults (Claude-only). Skip detection entirely.
 
 `[CHECKPOINT]` State the routing table: member → provider → model → exec_method. If `--dry-route`, output the table and stop here.
+
+### STEP 1.4: Load Persona Memory
+
+Unless `--no-memory`, load each seated seat's persona store from `memory/personas/<division>/<seat-id>/` (lens seats live under `memory/personas/lens/`):
+
+- **Always**: `profile.md` and `memory_summary.md`. These are short by policy and carry the seat's stable identity plus its compacted long-term judgment.
+- **Only when the task needs domain material**: `knowledge.md`.
+- **Only when the user asks for recent context, or a seat worked the same problem recently**: `memory.md`.
+
+Persona stores are context, not a phrase bank. They change how a seat judges; they are never quoted into an argument. Nothing is written back to a source role card — writes go to `memory.md` (STEP 8).
+
+If a seat has no store, proceed without one. A missing store is not an error; it means that seat has no history yet.
+
+`[CHECKPOINT]` State which seats carried memory into this session and which started cold. A seat with prior memory on this exact problem is worth flagging: it may be consistent, or it may be anchored.
 
 ### STEP 1.5: Problem Restate Gate
 
@@ -475,7 +540,19 @@ Address {specific member}'s challenge to your position directly. What changes?
 Assume the current consensus is wrong. What is the strongest alternative and what evidence would flip the decision?
 ```
 
-**`[VERIFY]` Evidence labels**: Confirm claims are tagged (`empirical | mechanistic | strategic | ethical | heuristic`). Note reasoning monoculture (>80% same type).
+**`[VERIFY]` Nameplate-swap test** (inherited from the meeting room's dialogue rules, and sharper than a novelty check because it is decidable): for each non-host response, ask *would this still hold if the nameplate were swapped for another seat?* If yes, the seat contributed nothing only it could contribute — send it back:
+```
+Your response would hold equally well from any other seat on this panel. That
+makes it panel filler, not analysis.
+
+Rewrite it from your own basis: name the specific principle, risk, failure path,
+method, or acceptance criterion your discipline supplies here, and what it
+changes about the decision. Do not open with "from my perspective" — say what
+the perspective actually sees.
+```
+This applies to lens and domain seats alike. It is the single most reliable way to catch a panel that has quietly collapsed into one generic voice, which is the failure mode a 278-seat roster makes easy.
+
+**`[VERIFY]` Evidence labels**: Confirm claims are tagged (`empirical | mechanistic | strategic | ethical | heuristic`). Note reasoning monoculture (>80% same type). A chamber of ten domain seats that produces no `strategic` or `ethical` claim has told you something about the panel, not about the problem — say so in the verdict's diversity scorecard.
 
 **`[VERIFY]` Anti-recursion**: Socrates re-asks an answered question → hemlock rule, force 50-word position. Any member restates Round 1 without engaging challenges → send back. Exchange exceeds 2 messages between any pair → cut off.
 
@@ -578,6 +655,176 @@ Best-effort fields (write `~unknown` if not available):
 - `duration_seconds`
 
 This block is intentionally not a sub-section of the verdict — it's session telemetry appended below a separator. Reasoning: keeps it cheap to grep, future-easy to redirect to a log file, and avoids polluting the auditable decision artifact with infra noise. Phase 2 (benchmarking harness) and Phase 3 (cost/quality sweet spots) build on this same schema once 5–10 real sessions have been collected.
+
+Also add: `mode`, `seat_classes` (e.g. `2 lens / 7 domain / 1 ambient`), `method_collisions_resolved` (from STEP 0), and `memory_seats` (how many seats carried persona memory in).
+
+### STEP 8.5: Persist Memory and Open the Ledger
+
+Unless `--no-memory`, write back what this session produced. A council that forgets every session it has run cannot get better at the problems it keeps being asked about.
+
+**Persona memory** — one entry per deliberating seat:
+```bash
+python3 runtime/chamber.py memory --slug <seat-id> --topic "<problem>" \
+  --stance "<that seat's final position, one line>" \
+  --basis "<the specific basis it argued from>" \
+  --risk "<the risk it flagged that the panel did not resolve>" --apply
+```
+Write only what will be useful later. Never write secrets, credentials, private personal data, or speculation stated as fact. If a seat's `memory.md` exceeds 12 entries, compact it: `python3 runtime/chamber.py compact --slug <seat-id> --apply`.
+
+**Outcome ledger** — one entry per verdict, opened at the moment of deciding:
+```bash
+python3 runtime/chamber.py ledger open --session <session-id> \
+  --problem "<problem>" --recommendation "<the recommendation>" \
+  --prediction "<what should be observable if this was right>" \
+  --owner <seat-or-person> --review-date <YYYY-MM-DD> \
+  --flip-evidence "<what would change the recommendation>" \
+  --panel <comma-separated seat ids>
+```
+The prediction, owner, review date and flip evidence must be recorded **before** the outcome is known. At the checkpoint, `chamber.py ledger review` marks the result `confirmed | revised | reversed | inconclusive` and pushes it into each panel seat's memory. Never edit a past prediction to match what happened — a ledger that agrees with hindsight measures nothing.
+
+### STEP 9: Execution Handoff (optional)
+
+A verdict that stops at "next concrete step" leaves the hardest part undone. When the recommendation implies work, offer to convert it — but do not start on your own.
+
+**Do not enter this step** until the user chooses. After the verdict, ask exactly:
+```text
+请选择执行方式：
+1，直接主任务执行
+2，拉起子 agent 分工执行
+```
+
+On confirmation:
+
+1. Convert `Recommended Executors` and the implementation plan into bounded subtasks.
+2. Route each subtask to the most relevant domain seat via `roster/deliverable-presets.md` (deliverable → seat), or to a real sub-agent or tool when one exists.
+3. Every subtask carries: owner, deliverable, inputs, acceptance criteria, risk boundary.
+4. Report progress as work status, not as another meeting:
+```text
+执行进度：
+- [进行中] <worker/task>：<current action>
+- [已完成] <worker/task>：<artifact or change>
+- [阻塞] <worker/task>：<blocker and required decision>
+```
+
+**Hard constraints**, inherited unchanged from the meeting room because both failures are easy and both are dishonest:
+
+- Do not start execution merely because the verdict recommended executors.
+- Do not claim a worker completed anything unless a tool, sub-agent, or you actually performed it. A recommended seat is a recommendation, not a report.
+
+---
+
+## Chamber Mode Sequence (`--mode chamber`)
+
+A working meeting rather than a tribunal: more seats, more domain depth, conversational turn-taking, and a viewer you can watch. It runs the same STEP sequence — the differences are listed here and nowhere else.
+
+### CHAMBER STEP 0: Seat the room
+
+Same as STEP 0, with this panel shape: 2 lens seats (from auto-triad, or `--lens`) + 6–8 domain seats (topic-matched, or `--seats`) + ambient seats filling to 10. The panel-local `reasoningMethod` uniqueness check applies to speaking seats; ambient seats are exempt because they do not argue.
+
+Ambient seats are **not** mute placeholders. Their state defines their behavior:
+
+| State | Speaks? | In a vote |
+|---|---|---|
+| `nod` / 对对对 | yes, when agreement is the natural next beat | follows the explicit formal majority; counts at `CONFIDENCE: low` (weight 0.5) |
+| `reserve` / 保留意见 | yes, when a reservation is the natural next beat | `STANCE: abstain` |
+| `thinking` / 再想想 | yes | `STANCE: abstain` |
+| `phone` / 看手机, `zzz` / 睡觉中 | no | `STANCE: abstain` |
+
+Do not force every ambient seat to speak. Abstentions count toward `W_total` at full base weight — they raise the consensus bar rather than disappearing from it, so a room of half-engaged seats cannot manufacture agreement.
+
+### CHAMBER STEP 1–2: Prepare the runtime and (optionally) the viewer
+
+```bash
+python3 runtime/chamber.py init --topic "<problem>" --mode discussion --protocol-mode chamber \
+  --participants <n> --lens <lens ids> --seats <domain ids>
+python3 runtime/chamber.py serve            # only with --viewer
+```
+
+The viewer is an optional sidecar. Rules, inherited unchanged because each one was learned from a real failure:
+
+1. Present it as a clickable Markdown link and **never auto-open it**.
+2. Require `servedSession.matches = true` before presenting the link. If identity cannot be confirmed, omit the link and continue the text meeting — never report a stale page as the current meeting.
+3. The text meeting is the deliverable. It must be fully understandable without opening the viewer.
+4. Never expose internal plumbing to the user: session JSON, generated meeting data, field names, transcript file paths, or A/B internals.
+
+### CHAMBER STEP 3: Rounds, appended live
+
+Round 1 (blind, parallel) and Round 3 (crystallization) run as in full mode. Round 2 is anonymized as in full mode.
+
+The difference is delivery: each turn is appended to the transcript as it is produced, so the viewer plays the meeting rather than replaying a finished file.
+
+```bash
+python3 runtime/chamber.py thinking --speaker <seat-id>       # non-host turns only
+# read that seat's prompt, persona store, and the current transcript, then generate
+python3 runtime/chamber.py append --speaker <seat-id> --seat-class domain \
+  --reasoning-method <method> --evidence-label <label> --text "<the turn>"
+```
+
+Turn discipline, from `roster/dialogue-rules.md`:
+
+- Choose the next speaker by who most needs to answer what was just said — never by whose slot is empty.
+- Never pre-assign rhetorical roles ("first raises, second agrees, third disagrees"). Agreement, objection, reframing and correction appear only when the conversation earns them.
+- A formal seat's turn is normally at least two sentences: what it worries about, what it would trade, what would fail, what it would accept. Ambient seats may be short.
+- A seat's second turn must change angle, answer an objection, or correct itself. Repeating its first turn is a failed turn.
+- The nameplate-swap test (STEP 4) applies to every non-host turn.
+
+Stop when no new material objection remains, or when two consecutive exchanges repeat the same points. Do not force unanimity: preserve minority objections, converge on a shared next action.
+
+### CHAMBER STEP 4: Close
+
+Run STEP 4 enforcement, STEP 6 tie-breaking, STEP 7 synthesis, STEP 8/8.5, then offer STEP 9. Append the summary with the closing turn:
+
+```bash
+python3 runtime/chamber.py append --speaker host --type conclusion --finish \
+  --text "<the closing>" --summary '<summary JSON>'
+```
+
+`summary` requires `consensus`, `nextActions`, `implementationPlan`, `recommendedWorkers`; add `killCriteria`, `minorityReport`, `unresolvedQuestions`, `outcomeLedger` from the verdict.
+
+---
+
+## Jury Mode Sequence (`--mode jury`)
+
+Jury mode is chamber mode with a host-controlled vote flow. Use it when two candidate routes must argue through repeated votes: 陪审团, 12怒汉, 方案 PK, 多轮投票.
+
+### The host Q-flow (fixed)
+
+```
+opening → host-vote-1 → host-r1-start → juror turns
+        → host-vote-2 → host-r2-start → juror turns
+        → … → host-vote-N → host-final
+```
+
+Rules that hold this together:
+
+- Host turns are control turns. Append them directly; never route them through `chamber.py thinking`.
+- Vote rounds attach to a `host-vote-*` turn by `afterTurnId`. Legacy index fields (`activationIndex`, `turnIndex`, …) are rejected by the runtime — a non-host turn must never be able to trigger a vote, publish a count, or deliver a verdict.
+- Between `host-rN-start` and the next `host-vote-(N+1)`, only juror turns may appear.
+- Once a round clears the threshold, the next turn is `host-final`. No further juror turns.
+- The host opens with `大家好，本次会议的主题是：<议题>。` The host moderates; it never states an expert's conclusion for them, and never narrates backend process ("现在进入…", "会议状态…").
+
+### The termination rule — the fusion's sharpest edge
+
+The inherited jury flow looped **until the vote was unanimous**. That has no bound: a panel with one genuine dissenter never terminates, and the only escapes are exhausting the user or quietly discarding the dissent.
+
+Jury mode terminates on the council's weighted tally instead (STEP 6), which is bounded and preserves dissent:
+
+1. Each `host-vote-N` collects a `STANCE:` line from every speaking seat, with `CONFIDENCE` and `DEALBREAKER`.
+2. Compute `W_total` (sum of **base** weights: 1.0 per seat, 1.5 for the domain-weight seat) and `W_option` (sum of **vote** weights: base × confidence factor, `high 1.0 / med 0.75 / low 0.5`).
+3. An option wins when `W_option ≥ (2/3) × W_total`. On a win, the next turn is `host-final`.
+4. If no option clears after the round budget (default 3 vote rounds), **stop and report a genuine split.** Do not run another round; do not talk the panel into agreement. Present each option, its weighted tally, and the strongest argument for each.
+5. Any `DEALBREAKER: yes` goes in the Minority Report even when outvoted.
+
+Record the tally so the viewer can draw the threshold:
+
+```bash
+python3 runtime/chamber.py append --speaker host --type vote --round <n> \
+  --text "<the host's call for votes>" --votes '<roleId→a|b|z>' \
+  --tally '{"options":{…},"wTotal":…,"threshold":…,"domainWeightSeat":"…",
+            "consensusReached":true,"stances":[…]}'
+```
+
+Ambient seats map into the tally by their state (see CHAMBER STEP 0). Every visible non-host seat resolves to one visible side so the big screen and the seat buttons agree — an unvoted seat becomes an explicit abstention, never a gap.
 
 ---
 
@@ -781,11 +1028,26 @@ If no seat carried 1.5× (ambiguous match), say so. If split, show both options 
 ### Epistemic Diversity Scorecard
 - Perspective spread (1-5): {how orthogonal the viewpoints were}
 - Provider spread (1-5): {how distributed across model families — 1 if single provider}
+- Seat mix: {N lens / N domain / N ambient — and whether both classes actually shaped the verdict or one class merely attended}
+- Method spread: {count of distinct reasoningMethods on the panel, and any collision STEP 0 had to resolve}
 - Evidence mix: {% empirical / mechanistic / strategic / ethical / heuristic}
 - Convergence risk: {Low/Medium/High with reason}
 
+### Recommended Executors
+{Domain seats that should carry out the work, routed via roster/deliverable-presets.md. Omit entirely when the verdict implies no execution — an empty handoff is better than an invented one.}
+- **{seat display name}** ({roster id} / {P0|P1|P2}): {task} — deliverable: {artifact}; acceptance: {criterion}; risk boundary: {what this seat must not do}
+
+### Outcome Ledger
+- Prediction: {what should be observable if this recommendation was right}
+- Owner: {who checks}
+- Review date: {YYYY-MM-DD}
+- Evidence that would flip it: {what would change the recommendation}
+- Result: pending
+
+{Written to memory/ledger/<session-id>.md by STEP 8.5. Do not edit the prediction later to match the outcome.}
+
 ### Follow-Up
-After acting on this verdict, revisit: Was this verdict useful? Was the recommended action taken? What happened? {This section is a prompt for the user, not filled by the council.}
+At the review date, run `chamber.py ledger review` and mark the result confirmed, revised, reversed, or inconclusive. Do not rewrite the original rationale — the point is to find out whether this council was right, not to appear to have been.
 
 ---
 

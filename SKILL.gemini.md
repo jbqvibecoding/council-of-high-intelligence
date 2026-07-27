@@ -1,6 +1,6 @@
 ---
 name: council
-description: "Convene the Council of High Intelligence in Gemini CLI when the user asks for /council, council deliberation, triads, duo debates, or multi-perspective decision analysis."
+description: "Convene the Council of High Intelligence — 278 seats (18 analytical lenses + 260 domain specialists) — in Gemini CLI when the user asks for /council, council deliberation, triads, duo debates, or multi-perspective decision analysis. Also handles meeting-room requests: 会议室, 开会, 专家团, 陪审团, 12怒汉, 方案PK, meeting room, expert panel, jury deliberation."
 ---
 
 # /council for Gemini CLI
@@ -65,6 +65,102 @@ If no panel flag is present, auto-select the best triad from problem context.
 - `classic`: all 18 members
 - `exploration-orthogonal`: socrates, feynman, sun-tzu, machiavelli, ada, lao-tzu, aurelius, torvalds, karpathy, sutskever, kahneman, meadows
 - `execution-lean`: torvalds, feynman, sun-tzu, aurelius, ada
+
+## Seat Classes and the Roster
+
+Two classes of seat, one engine. `roster/roster.json` is the single seat contract for both — every seat declares `reasoningMethod`, `polarity`, `tensionAxis`, `polarityPairs`, `providerAffinity`, `modelTier`.
+
+| Class | Source | Count | Contributes |
+|---|---|---|---|
+| `LENS` | `agents/council-*.md` | 18 | How to think — an analytical instrument |
+| `DOMAIN` | `roster/specialists/<division>/*.md` | 260 | What is known — one discipline's judgment |
+| `AMBIENT` | any roster seat, seated low-weight | fills to 10 | Presence and an honest abstention |
+
+Domain seats have no per-file protocol sections — inject `roster/OUTPUT_CONTRACTS.md` into their prompt. Never write back to a source role card; learned material goes to `memory/personas/`.
+
+## Modes
+
+| Mode | Panel | Rounds | R2 anonymized |
+|---|---|---|---|
+| `council` (default) | 3 lens + 0-2 domain | 3 | yes |
+| `chamber` | 2 lens + 6-8 domain + ambient to 10 | until no new objection | yes |
+| `jury` | chamber + host vote flow | until the weighted tally clears, or budget spent | yes |
+| `quick` | triad | 2 | yes |
+| `duo` | polarity pair | 3 | no |
+
+Chinese triggers: 会议室 / 开会 / 专家团 / 多角色讨论 / meeting room / expert panel -> `chamber`. 陪审团 / 陪审模式 / 12怒汉 / 方案PK / 多轮投票 -> `jury`. 只要结论 / 简版 / TL;DR -> `quick`. Display seat names from `displayNameZh` when the user writes Chinese. Do not ask the user to pick a meeting type.
+
+Extra flags: `--mode`, `--seats id1,id2`, `--lens name1,name2`, `--viewer`, `--no-memory`.
+
+## Panel-Local Method Diversity
+
+No two seats **on this panel** may share a `reasoningMethod` (DMAD, arXiv:2410.12853). This is panel-local, not global — 278 seats cannot each reason differently.
+
+On a collision, substitute a seat in the same `division` (domain) or `tensionAxis` (lens). If no substitute exists, drop the seat rather than seat a duplicate method, and say so. With 260 domain seats over 47 methods, collisions are common in a 10-seat chamber; skipping this check loses the diversity guarantee while the panel still looks broad.
+
+Polarity-pair provider separation reads `roster/roster.json`, which covers lens-lens, domain-domain, and lens-domain pairs. Domain seats route to the `mid` tier by default — a ten-seat chamber on high-tier models across three rounds costs more than the decision it informs.
+
+## Persona Memory and the Outcome Ledger
+
+Before Round 1 (unless `--no-memory`), load each seat's store from `memory/personas/<division>/<seat-id>/` (lens seats: `memory/personas/lens/`): always `profile.md` + `memory_summary.md`; `knowledge.md` only when the task needs domain material; `memory.md` only for recent context. Stores are context, never a phrase bank. A missing store is not an error.
+
+After the verdict:
+
+```bash
+python3 runtime/chamber.py memory --slug <seat-id> --topic "<problem>" \
+  --stance "<final position>" --basis "<what it argued from>" \
+  --risk "<unresolved risk it flagged>" --apply
+python3 runtime/chamber.py ledger open --session <id> --problem "<problem>" \
+  --recommendation "<rec>" --prediction "<observable if right>" --owner <who> \
+  --review-date <YYYY-MM-DD> --flip-evidence "<what would change it>" --panel <ids>
+```
+
+Record the prediction, owner, review date and flip evidence **before** the outcome is known. Never edit a past prediction to match what happened. Compact a store past 12 entries: `chamber.py compact --slug <id> --apply`.
+
+## Nameplate-Swap Test (enforcement)
+
+For every non-host response, ask: would this still hold if the nameplate were swapped for another seat? If yes it is panel filler — send it back and require the specific principle, risk, failure path, method, or acceptance criterion that seat's discipline supplies, and what it changes. This is the most reliable catch for a panel that has collapsed into one generic voice, which a 278-seat roster makes easy.
+
+## Chamber and Jury Execution
+
+```bash
+python3 runtime/chamber.py init --topic "<problem>" --mode discussion \
+  --protocol-mode chamber --participants <n> --lens <ids> --seats <ids>
+python3 runtime/chamber.py serve        # only with --viewer
+python3 runtime/chamber.py thinking --speaker <seat-id>     # non-host turns only
+python3 runtime/chamber.py append --speaker <seat-id> --seat-class domain \
+  --reasoning-method <method> --evidence-label <label> --text "<turn>"
+```
+
+Viewer rules: clickable link only, never auto-open; require `servedSession.matches = true` or omit the link entirely; the text meeting is the deliverable and must stand alone; never expose session JSON, field names, or A/B internals to the user.
+
+Turn discipline: choose the next speaker by who most needs to answer what was just said; never pre-assign rhetorical roles; a formal seat's turn is normally two or more sentences; a second turn must change angle, answer an objection, or self-correct.
+
+**Jury host Q-flow (fixed):** `opening -> host-vote-1 -> host-r1-start -> juror turns -> host-vote-2 -> ... -> host-vote-N -> host-final`. Host turns are appended directly, never through `thinking`. Vote rounds attach by `afterTurnId`; legacy index fields are rejected, so a non-host turn can never trigger a vote or publish a count.
+
+**Termination.** The inherited flow looped until unanimous, which has no bound — one genuine dissenter meant it never ended. Jury mode terminates on the weighted tally instead: an option wins at `W_option >= (2/3) x W_total`, where `W_total` sums base weights (1.0, or 1.5 for the domain-weight seat locked at STEP 0) and `W_option` sums base x confidence (`high 1.0 / med 0.75 / low 0.5`). If nothing clears after the round budget, stop and report a genuine split — do not run another round and do not talk the panel into agreement. Any `DEALBREAKER: yes` reaches the Minority Report even when outvoted.
+
+Ambient seats in a tally: `nod` follows the explicit formal majority at `CONFIDENCE: low`; `reserve`, `thinking`, `phone`, `zzz` abstain. Abstentions count toward `W_total` at full base weight, so a half-engaged room raises its own consensus bar rather than manufacturing agreement.
+
+## Execution Handoff (optional)
+
+A verdict that stops at "next step" leaves the hardest part undone. After the verdict ask exactly:
+
+```text
+请选择执行方式：
+1，直接主任务执行
+2，拉起子 agent 分工执行
+```
+
+Only on confirmation, convert the recommendation into bounded subtasks routed through `roster/deliverable-presets.md`. Each carries owner, deliverable, inputs, acceptance criteria, risk boundary. Report `[进行中] / [已完成] / [阻塞]` status, not another meeting.
+
+Two hard constraints: do not start execution merely because the verdict recommended executors, and do not claim a worker completed anything unless a tool or sub-agent actually did it.
+
+## Verdict additions
+
+The verdict gains `Recommended Executors` (domain seats, with risk boundary; omit entirely when no execution is implied) and `Outcome Ledger` (prediction, owner, review date, flip evidence, result). The diversity scorecard gains seat mix and method spread.
+
+Asset root for this host: `~/.gemini/extensions/council-of-high-intelligence` (fall back to `./` when running from a checkout). Paths below are relative to it.
 
 ## Execution Protocol
 
