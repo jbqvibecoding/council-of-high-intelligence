@@ -27,6 +27,14 @@ node_modules/
 .npm/
 .pnpm-store/
 
+# Meeting viewer build output and dev logs
+viewer/react-viewer/node_modules/
+viewer/react-viewer/dist/
+viewer/react-viewer-dev*.log
+dist/
+.playwright-cli/
+*.tmp
+
 # Secrets and local environment
 .env
 .env.*
