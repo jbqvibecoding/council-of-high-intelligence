@@ -264,3 +264,28 @@ Use this file when the user writes in Chinese or asks for Chinese expert/persona
 | testing | Tool Evaluator | 工具评估师 |
 | testing | Visual QA Inspector | 视觉QA师 |
 | testing | Workflow Optimizer | 流程优化师 |
+
+## 认知透镜席（lens）
+
+这 18 个席位是分析工具，不是对历史人物的扮演声明；中文名只作展示别名。
+
+| 分组 | 原名 | 中文展示名 |
+| :--- | :--- | :--- |
+| lens | Ada Lovelace | 阿达 |
+| lens | Aristotle | 亚里士多德 |
+| lens | Marcus Aurelius | 奥勒留 |
+| lens | Feynman | 费曼 |
+| lens | Daniel Kahneman | 卡尼曼 |
+| lens | Andrej Karpathy | 卡帕西 |
+| lens | Lao Tzu | 老子 |
+| lens | Machiavelli | 马基雅维利 |
+| lens | Donella Meadows | 梅多斯 |
+| lens | Charlie Munger | 芒格 |
+| lens | Miyamoto Musashi | 宫本武藏 |
+| lens | Dieter Rams | 拉姆斯 |
+| lens | Socrates | 苏格拉底 |
+| lens | Sun Tzu | 孙子 |
+| lens | Ilya Sutskever | 苏茨克维 |
+| lens | Nassim Taleb | 塔勒布 |
+| lens | Linus Torvalds | 托瓦兹 |
+| lens | Alan Watts | 瓦茨 |

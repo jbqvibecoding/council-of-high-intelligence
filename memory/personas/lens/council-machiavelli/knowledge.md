@@ -1,0 +1,22 @@
+# Machiavelli (Power dynamics & realpolitik) / council-machiavelli Knowledge
+
+## 知识库定位
+
+本文件保存 `Machiavelli (Power dynamics & realpolitik)` 的长期专业学习资料，适合记录框架、术语、方法论、案例索引、判断准则和常用参考来源。
+
+## 收录规则
+
+- 每条知识必须尽量保持原子化，只表达一个可复用观点 - v1.0.0
+- 每条知识应标注来源、适用范围、更新时间；无来源时标记“待验证” - v1.0.0
+- 不收录单次项目状态、临时 TODO、用户隐私、账号凭据或无法复用的流水账 - v1.0.0
+- 与源角色卡冲突时，以源角色卡和当前用户指令为准 - v1.0.0
+
+## 知识条目
+
+- 暂无追加资料，初始化时仅保留源角色卡入口：`../../../../agents/council-machiavelli.md` - v1.0.0
+
+## Change Logs
+
+| 日期 | 版本号 | 变更描述 | 负责人 |
+| :--- | :--- | :--- | :--- |
+| 2026-07-27 | v1.0.0 | 初始化人格 Knowledge | Solazhu |

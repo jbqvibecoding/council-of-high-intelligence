@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/0xNyk/council-of-high-intelligence/roster/roster.schema.json",
+  "title": "Chamber roster",
+  "description": "One seat contract for both persona libraries. Lens seats are the 18 hand-written analytical instruments in agents/; domain seats are the 260 specialist role cards in roster/specialists/. The protocol reads this file and does not care which library a seat came from — that is what lets Taleb and an SRE sit at the same table.",
+  "type": "object",
+  "required": ["version", "generatedBy", "counts", "seats"],
+  "properties": {
+    "version": { "type": "string" },
+    "generatedBy": { "type": "string" },
+    "generatedAt": { "type": "string" },
+    "sources": {
+      "type": "object",
+      "description": "Upstream attribution. The 260 domain seats are imported from a third-party repository and their provenance must survive every regeneration.",
+      "properties": {
+        "lens": { "type": "object" },
+        "domain": {
+          "type": "object",
+          "required": ["source_repo", "source_commit"],
+          "properties": {
+            "source_repo": { "type": "string" },
+            "source_commit": { "type": "string" },
+            "generated_at": { "type": "string" },
+            "role_count": { "type": "integer" }
+          }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": ["lens", "domain", "total"],
+      "properties": {
+        "lens": { "type": "integer" },
+        "domain": { "type": "integer" },
+        "total": { "type": "integer" }
+      }
+    },
+    "reasoningMethods": {
+      "type": "object",
+      "description": "method -> seats declaring it. Panel-local uniqueness is enforced at STEP 0; global uniqueness across 278 seats is neither achievable nor what DMAD requires.",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "polarityPairs": {
+      "type": "array",
+      "description": "Curated opposing seats. Consumed by the auto-routing algorithm as a hard constraint: a pair must not share a provider, so one model family never plays both sides of a disagreement.",
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": { "type": "string" }
+      }
+    },
+    "seats": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/seat" }
+    }
+  },
+  "$defs": {
+    "seat": {
+      "type": "object",
+      "required": ["id", "seatClass", "name", "division", "reasoningMethod", "polarity"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable slug. Lens seats use their agent name (council-taleb); domain seats use their manifest slug (engineering-sre)."
+        },
+        "seatClass": { "type": "string", "enum": ["lens", "domain"] },
+        "name": { "type": "string" },
+        "displayNameZh": { "type": "string" },
+        "figure": { "type": "string", "description": "Lens seats only — the thinker the instrument is modelled on." },
+        "division": { "type": "string" },
+        "domain": { "type": "string" },
+        "description": { "type": "string" },
+        "promptPath": {
+          "type": "string",
+          "description": "Repo-relative path to the seat's stable identity prompt. This file is the behavioral source of truth and is never written back to."
+        },
+        "memoryPath": {
+          "type": "string",
+          "description": "Repo-relative path to the seat's persona store, when one exists."
+        },
+        "reasoningMethod": {
+          "type": "string",
+          "description": "The seat's explicit reasoning method (DMAD, arXiv:2410.12853). Round 1 prompts direct the seat to reason via this method rather than imitate a peer's."
+        },
+        "polarity": { "type": "string", "description": "One line stating what this seat pushes for." },
+        "tensionAxis": {
+          "type": "string",
+          "description": "The disagreement this seat sits on, used to generate and audit polarity pairs.",
+          "enum": ["ship-vs-harden", "growth-vs-trust", "expressive-vs-systematic",
+                   "speed-vs-evidence", "spend-vs-margin", "structure-vs-emergence",
+                   "capability-vs-safety", "certainty-vs-tail"]
+        },
+        "polarityPairs": { "type": "array", "items": { "type": "string" } },
+        "triads": { "type": "array", "items": { "type": "string" } },
+        "duoKeywords": { "type": "array", "items": { "type": "string" } },
+        "topics": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Routing keywords harvested from the seat's name and description. Domain seats have no curated triads — 260 seats cannot be hand-grouped — so the coordinator matches on these instead."
+        },
+        "profiles": { "type": "array", "items": { "type": "string" } },
+        "providerAffinity": { "type": "array", "items": { "type": "string" } },
+        "modelTier": { "type": "string", "enum": ["high", "mid"] },
+        "color": { "type": "string" },
+        "emoji": { "type": "string" }
+      }
+    }
+  }
+}
