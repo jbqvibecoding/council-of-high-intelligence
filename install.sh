@@ -12,6 +12,8 @@ GEMINI_DIR="${HOME}/.gemini"
 OPENCODE_DIR="${HOME}/.config/opencode"
 DRY_RUN=false
 COPY_CONFIGS=false
+WITH_SPECIALISTS=false
+WITH_VIEWER=false
 INSTALL_CLAUDE=true
 INSTALL_CODEX=false
 INSTALL_GEMINI=false
@@ -19,7 +21,7 @@ INSTALL_OPENCODE=false
 
 usage() {
   cat <<'EOF'
-Usage: ./install.sh [--claude-dir PATH] [--codex-dir PATH] [--gemini-dir PATH] [--opencode-dir PATH] [--codex] [--codex-only] [--gemini] [--gemini-only] [--opencode] [--opencode-only] [--copy-configs] [--dry-run] [--help]
+Usage: ./install.sh [--claude-dir PATH] [--codex-dir PATH] [--gemini-dir PATH] [--opencode-dir PATH] [--codex] [--codex-only] [--gemini] [--gemini-only] [--opencode] [--opencode-only] [--copy-configs] [--with-specialists] [--with-viewer] [--dry-run] [--help]
 
 Install Council of High Intelligence into Claude Code, Codex, Gemini CLI, and/or opencode skill directories.
 
@@ -35,6 +37,11 @@ Options:
   --opencode           Also install an opencode-compatible council skill and native subagents
   --opencode-only      Install only the opencode skill and subagents
   --copy-configs       Also install repo configs/ into skill config folders
+  --with-specialists   Also install the 260 domain seats, the roster and the
+                       persona memory layer (~3 MB). Without this the engine
+                       runs on the 18 lens seats alone.
+  --with-viewer        Also install the meeting viewer and its art assets
+                       (~9 MB). Off by default so the core install stays small.
   --dry-run            Print actions without writing files
   --help               Show this help message
 EOF
@@ -109,6 +116,14 @@ while [[ $# -gt 0 ]]; do
       COPY_CONFIGS=true
       shift
       ;;
+    --with-specialists)
+      WITH_SPECIALISTS=true
+      shift
+      ;;
+    --with-viewer)
+      WITH_VIEWER=true
+      shift
+      ;;
     --dry-run)
       DRY_RUN=true
       shift
@@ -175,6 +190,33 @@ fi
 
 CONFIGS_SRC_DIR="${SCRIPT_DIR}/configs"
 
+# The 260 domain seats, the roster and the viewer are optional payloads. They
+# are what make a chamber possible, but they are also ~12 MB — installing them
+# unconditionally would take the core install from about 1 MB to 13 MB for
+# users who only ever run a three-lens triad.
+install_fusion_payload() {
+  local skill_root="$1" host_label="$2"
+
+  if [[ "${WITH_SPECIALISTS}" == true ]]; then
+    echo "Installing ${host_label} domain seats, roster and memory layer..."
+    run_cmd mkdir -p "${skill_root}/roster" "${skill_root}/memory" "${skill_root}/runtime"
+    run_cmd cp -R "${SCRIPT_DIR}/roster/." "${skill_root}/roster/"
+    run_cmd cp -R "${SCRIPT_DIR}/memory/." "${skill_root}/memory/"
+    run_cmd install -m 0755 "${SCRIPT_DIR}/runtime/chamber.py" "${skill_root}/runtime/"
+    run_cmd install -m 0644 "${SCRIPT_DIR}/runtime/transcript.schema.json" "${skill_root}/runtime/"
+    run_cmd install -m 0755 "${SCRIPT_DIR}/scripts/build-roster.py" "${skill_root}/scripts/"
+  fi
+
+  if [[ "${WITH_VIEWER}" == true ]]; then
+    if [[ "${WITH_SPECIALISTS}" != true ]]; then
+      echo "Warning: --with-viewer without --with-specialists installs a viewer with no roster to seat."
+    fi
+    echo "Installing ${host_label} meeting viewer..."
+    run_cmd mkdir -p "${skill_root}/viewer"
+    run_cmd cp -R "${SCRIPT_DIR}/viewer/." "${skill_root}/viewer/"
+  fi
+}
+
 echo "Installing Council of High Intelligence..."
 if [[ "${INSTALL_CLAUDE}" == true ]]; then
   AGENTS_DEST="${CLAUDE_DIR}/agents"
@@ -207,6 +249,8 @@ if [[ "${INSTALL_CLAUDE}" == true ]]; then
     run_cmd install -m 0755 "${script_file}" "${CLAUDE_SCRIPTS_DEST_DIR}/"
     ((scripts_installed+=1))
   done
+
+  install_fusion_payload "${CLAUDE_SKILL_DEST_DIR}" "Claude"
 
   claude_configs_installed=0
   if [[ "$COPY_CONFIGS" == true ]]; then
@@ -275,6 +319,8 @@ if [[ "${INSTALL_CODEX}" == true ]]; then
       echo "Warning: --copy-configs was set but ${CONFIGS_SRC_DIR} does not exist."
     fi
   fi
+
+  install_fusion_payload "${CODEX_SKILL_DEST_DIR}" "Codex"
 fi
 
 if [[ "${INSTALL_GEMINI}" == true ]]; then
@@ -340,6 +386,8 @@ EOF
       echo "Warning: --copy-configs was set but ${CONFIGS_SRC_DIR} does not exist."
     fi
   fi
+
+  install_fusion_payload "${GEMINI_EXT_DEST_DIR}" "Gemini"
 fi
 
 if [[ "${INSTALL_OPENCODE}" == true ]]; then
@@ -392,6 +440,8 @@ if [[ "${INSTALL_OPENCODE}" == true ]]; then
       echo "Warning: --copy-configs was set but ${CONFIGS_SRC_DIR} does not exist."
     fi
   fi
+
+  install_fusion_payload "${OPENCODE_SKILL_DEST_DIR}" "opencode"
 fi
 
 echo

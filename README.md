@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  Structured multi-perspective deliberation for decisions that deserve more than one reasoning path.
+  Structured multi-perspective deliberation for decisions that deserve more than one reasoning path.<br>
+  <b>278 seats: 18 analytical lenses and 260 domain specialists, under one protocol.</b>
 </p>
 
 <p align="center">
@@ -21,6 +22,13 @@
 The council assigns a hard question to deliberately different analytical personas, keeps
 their first positions independent, forces direct disagreement, and returns a verdict that
 preserves unresolved questions, dissent, kill criteria, and the next concrete action.
+
+A panel is drawn from two kinds of seat. **Lens seats** — Socrates, Taleb, Rams — supply
+*how to think*: a grounding protocol, an explicit reasoning method, and known blind spots.
+**Domain seats** — an SRE, a compliance auditor, a growth hacker — supply *what is known*
+inside one discipline. A lens seat can tell you a position is fragile but not what the SLO
+should be; a domain seat can tell you the error budget but not that you are optimising for
+the average in a fat-tailed domain. Seating both is the point.
 
 ## Try a council
 
@@ -162,6 +170,49 @@ The repository stores each member contract under [`agents/`](agents/). Custom pa
 use `--members`, named triads, or the `classic`, `exploration-orthogonal`, and
 `execution-lean` profiles documented in [`SKILL.md`](SKILL.md).
 
+## Run a meeting
+
+Chamber and jury modes seat domain specialists alongside the lenses and, optionally, play
+the meeting in a 2D viewer. They answer to Chinese triggers too — 会议室, 开会, 专家团,
+陪审团, 12怒汉, 方案PK — so the meeting-room vocabulary reaches the same engine.
+
+```text
+/council --mode chamber 我们该不该把 agent 框架开源
+/council --mode jury --seats engineering-sre,compliance-auditor --lens taleb 方案 A 还是方案 B
+/council --mode chamber --viewer Should we open-source the agent framework?
+```
+
+![Chamber transcript](docs/images/fusion-transcript.png)
+
+Three things in that transcript exist only because both libraries are in one panel: 塔勒布
+(a lens seat) argues tail risk beside an SRE arguing error budgets and an auditor arguing
+licence provenance; each turn carries its evidence label; and the cross-examination round
+shows `Member B` / `Member C` rather than names, because identity was masked from the panel
+and the transcript must not leak what the panel was not allowed to see.
+
+Jury mode ends on a confidence-weighted tally — an option wins at two-thirds of the panel's
+base weight — rather than looping until everyone agrees. Unanimity has no bound: one
+genuine dissenter means it never terminates, and the only ways out are exhausting the user
+or quietly discarding the dissent.
+
+## Memory and the outcome ledger
+
+Seats carry memory between sessions. Each has a `profile.md`, `knowledge.md`, `memory.md`
+and a compacted `memory_summary.md`; the coordinator loads the stable parts before Round 1
+and writes one entry back afterwards. Stores are context, never a phrase bank — they change
+how a seat judges, they are not quoted into arguments.
+
+Every verdict opens a ledger entry recording the prediction, the owner, the review date and
+the evidence that would flip the recommendation — written **before** the outcome is known.
+
+```bash
+python3 runtime/chamber.py ledger review --session <id> --result confirmed --note "…"
+```
+
+The result is pushed into each panel seat's memory, so the same seats carry it into the next
+session. Never edit a past prediction to match what happened: a ledger that agrees with
+hindsight measures nothing.
+
 ## Multi-provider routing
 
 The detection script checks which supported providers are available, then the coordinator
@@ -201,8 +252,13 @@ native host.
 ./install.sh --opencode              # Claude Code + OpenCode
 ./install.sh --opencode-only         # OpenCode only
 ./install.sh --copy-configs          # Include provider-routing templates
+./install.sh --with-specialists      # Add the 260 domain seats + memory layer (~3 MB)
+./install.sh --with-viewer           # Add the meeting viewer + art assets (~9 MB)
 ./install.sh --dry-run               # Preview writes
 ```
+
+`--with-specialists` and `--with-viewer` are opt-in. Without them the engine runs on the
+18 lens seats alone and the install stays around 1 MB.
 
 Custom target directories are supported through `--claude-dir`, `--codex-dir`,
 `--gemini-dir`, and `--opencode-dir`. Run `./install.sh --help` for the current contract.
@@ -211,27 +267,40 @@ Custom target directories are supported through `--claude-dir`, `--codex-dir`,
 
 ```bash
 ./scripts/council-simulation-checklist.sh
-./install.sh --dry-run --codex
-./install.sh --dry-run --gemini
-./install.sh --dry-run --opencode
+python3 scripts/build-roster.py --check
+python3 runtime/chamber.py validate
+./demos/fusion-chamber-demo.sh
 ```
 
-The checklist validates persona structure, host-protocol parity, routing configuration,
-execution checkpoints, verdict fields, and installer behavior. Use the
-[demo session pack](demos/session-pack.md) to exercise full, quick, and duo modes.
+The checklist validates persona structure, host-protocol parity across all four hosts,
+routing configuration, execution checkpoints, verdict fields, installer behavior, roster
+currency and coherence, the transcript contract, and the runtime's refusal of legacy
+vote-round fields. `build-roster.py --check` additionally rejects a polarity pair whose
+two seats reason identically — a pair that stages no disagreement is worse than no pair.
+
+Use the [demo session pack](demos/session-pack.md) for full, quick, and duo modes, and
+`demos/fusion-chamber-demo.sh` for a chamber and jury run end to end.
 
 ## Repository map
 
 ```text
 SKILL.md                    canonical coordinator protocol
-SKILL.codex.md              Codex host mirror
-SKILL.gemini.md             Gemini CLI host mirror
-SKILL.opencode.md           OpenCode host mirror
-agents/                     18 grounded persona contracts
+SKILL.{codex,gemini,opencode}.md   host mirrors, parity enforced by the checklist
+agents/                     18 lens seats — grounded persona contracts
+roster/                     the 278-seat contract
+  roster.json                 generated seat metadata for both classes
+  specialists/                260 domain seat role cards
+  OUTPUT_CONTRACTS.md         round formats injected into domain-seat prompts
+  names.zh.md                 Chinese display names
+  deliverable-presets.md      deliverable → seat routing
+  dialogue-rules.md           turn discipline for chamber and jury modes
+memory/                     persona stores, per seat, plus the outcome ledger
+runtime/chamber.py          meeting runtime: init, append, tally, ledger, serve
+runtime/transcript.schema.json   the transcript contract the viewer reads
+viewer/                     optional 2D meeting viewer
 configs/                    provider and model-routing examples
-demos/                      sample sessions and verdict template
-scripts/                    detection, conversion, and validation tools
-assets/                     brand system and README visuals
+demos/                      sample sessions, verdict template, acceptance run
+scripts/                    roster builder, provider detection, validation
 install.sh                  multi-host installer
 ```
 

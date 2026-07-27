@@ -273,6 +273,133 @@ else
   warn "Only ${reasoning_method_count}/${agent_count} agents have reasoning_method"
 fi
 
+# --- Fusion checks: unified roster, transcript contract, runtime, host parity ---
+# Everything below guards a property that only exists because the two persona
+# libraries were merged. Each check corresponds to a way the merge could
+# silently decay back into two unrelated directories.
+
+[[ -f "roster/roster.json" ]] || fail "roster/roster.json is missing — run scripts/build-roster.py"
+[[ -f "roster/roster.schema.json" ]] || fail "roster/roster.schema.json is missing"
+[[ -f "roster/OUTPUT_CONTRACTS.md" ]] || fail "roster/OUTPUT_CONTRACTS.md is missing (domain seats have no inline round formats)"
+[[ -f "runtime/chamber.py" ]] || fail "runtime/chamber.py is missing"
+[[ -f "runtime/transcript.schema.json" ]] || fail "runtime/transcript.schema.json is missing"
+[[ -f "memory/SCHEMA.md" ]] || fail "memory/SCHEMA.md is missing (persona store contract)"
+pass "Fusion assets present (roster, output contracts, runtime, transcript schema, memory schema)"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  fail "python3 is required by the chamber runtime and the roster builder"
+fi
+
+# Roster currency and coherence. build-roster.py --check verifies the committed
+# outputs are regenerable, every seat has a reasoningMethod and polarity, no
+# shipped triad already collides on method, and no polarity pair stages a
+# disagreement between two seats that reason identically.
+ROSTER_LOG="$(mktemp)"
+if python3 scripts/build-roster.py --check >"${ROSTER_LOG}" 2>&1; then
+  pass "$(sed 's/^\[PASS\] //' "${ROSTER_LOG}" | tail -1)"
+  rm -f "${ROSTER_LOG}"
+else
+  cat "${ROSTER_LOG}"
+  rm -f "${ROSTER_LOG}"
+  fail "roster is stale or incoherent — run python3 scripts/build-roster.py"
+fi
+
+roster_total=$(python3 -c "import json;print(json.load(open('roster/roster.json'))['counts']['total'])")
+roster_lens=$(python3 -c "import json;print(json.load(open('roster/roster.json'))['counts']['lens'])")
+roster_domain=$(python3 -c "import json;print(json.load(open('roster/roster.json'))['counts']['domain'])")
+manifest_roles=$(python3 -c "import json;print(json.load(open('roster/roles_manifest.json',encoding='utf-8-sig'))['role_count'])")
+if [[ "${roster_lens}" != "${agent_count}" ]]; then
+  fail "roster lens seats (${roster_lens}) do not match agents/council-*.md (${agent_count})"
+fi
+if [[ "${roster_domain}" != "${manifest_roles}" ]]; then
+  fail "roster domain seats (${roster_domain}) do not match the manifest role_count (${manifest_roles})"
+fi
+pass "Roster covers every seat (${roster_lens} lens + ${roster_domain} domain = ${roster_total})"
+
+# Upstream attribution must survive every regeneration — the 260 domain cards
+# are third-party and their provenance is not optional.
+python3 - <<'ROSTER_ATTRIBUTION'
+import json, sys
+src = json.load(open("roster/roster.json"))["sources"]["domain"]
+missing = [k for k in ("source_repo", "source_commit") if not src.get(k)]
+if missing:
+    sys.exit("domain seat attribution lost: missing " + ", ".join(missing))
+ROSTER_ATTRIBUTION
+if [[ $? -ne 0 ]]; then fail "upstream attribution missing from roster.json"; fi
+pass "Upstream attribution preserved in roster.json"
+
+# Transcript contract. Every committed transcript must satisfy the schema the
+# viewer relies on; pre-1.4.0 developer fixtures are reported, not enforced.
+if python3 runtime/chamber.py validate >/dev/null 2>&1; then
+  pass "All current-contract transcripts validate against runtime/transcript.schema.json"
+else
+  python3 runtime/chamber.py validate || true
+  fail "a transcript violates runtime/transcript.schema.json"
+fi
+
+# The runtime must round-trip a meeting without touching the working tree.
+CHAMBER_TMP="$(mktemp -d)"
+if python3 runtime/chamber.py init --topic "checklist smoke" --participants 3 \
+     --out "${CHAMBER_TMP}/rt.json" >/dev/null 2>&1 \
+   && python3 runtime/chamber.py append --file "${CHAMBER_TMP}/rt.json" --speaker host \
+     --type control --text "smoke" --skip-persona-memory >/dev/null 2>&1 \
+   && python3 runtime/chamber.py validate "${CHAMBER_TMP}/rt.json" >/dev/null 2>&1; then
+  pass "chamber.py init -> append -> validate round-trips cleanly"
+else
+  rm -rf "${CHAMBER_TMP}"
+  fail "chamber.py failed its init/append/validate smoke test"
+fi
+rm -rf "${CHAMBER_TMP}"
+
+# Legacy vote fields let a non-host turn control a vote. The runtime must
+# reject them; this is a security-shaped property of the jury state machine.
+CHAMBER_TMP="$(mktemp -d)"
+python3 runtime/chamber.py init --topic "legacy vote guard" --participants 3 \
+  --out "${CHAMBER_TMP}/rt.json" >/dev/null 2>&1
+if python3 runtime/chamber.py import --file "${CHAMBER_TMP}/rt.json" \
+     --turns '[{"speakerId":"host","text":"x"}]' --summary '{}' \
+     --vote-rounds '[{"afterTurnId":"import-turn-001","turnIndex":0,"votes":{}}]' >/dev/null 2>&1; then
+  rm -rf "${CHAMBER_TMP}"
+  fail "chamber.py import accepted a legacy vote-round index field"
+fi
+rm -rf "${CHAMBER_TMP}"
+pass "Legacy vote-round index fields are rejected by the runtime"
+
+# Persona memory must exist for both seat classes — a lens seat without a store
+# means the council silently went back to starting every session cold.
+lens_store_count=$(find memory/personas/lens -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')
+if [[ "${lens_store_count}" != "${agent_count}" ]]; then
+  fail "only ${lens_store_count}/${agent_count} lens seats have a persona store — run scripts/build-roster.py"
+fi
+pass "All ${agent_count} lens seats have a persona store"
+
+# --- Fusion parity across all four host protocols ---
+# The mirrors are where feature drift shipped before. Every fusion feature is
+# checked in every host file, not just the canonical one.
+
+for skill_file in SKILL.md SKILL.codex.md SKILL.gemini.md SKILL.opencode.md; do
+  grep -q "Seat Classes" "${skill_file}" || fail "Seat class model missing in ${skill_file}"
+  grep -qi "reasoningMethod" "${skill_file}" || fail "roster reasoningMethod missing in ${skill_file}"
+  grep -qi "panel-local" "${skill_file}" || fail "panel-local method uniqueness missing in ${skill_file}"
+  grep -qi "nameplate" "${skill_file}" || fail "nameplate-swap test missing in ${skill_file}"
+  grep -q "chamber" "${skill_file}" || fail "chamber mode missing in ${skill_file}"
+  grep -q "jury" "${skill_file}" || fail "jury mode missing in ${skill_file}"
+  grep -q "chamber.py" "${skill_file}" || fail "chamber runtime invocation missing in ${skill_file}"
+  grep -qi "ledger" "${skill_file}" || fail "outcome ledger missing in ${skill_file}"
+  grep -q "OUTPUT_CONTRACTS" "${skill_file}" || fail "domain-seat output contract injection missing in ${skill_file}"
+  grep -q "displayNameZh" "${skill_file}" || fail "Chinese display-name routing missing in ${skill_file}"
+  grep -q "会议室" "${skill_file}" || fail "Chinese meeting triggers missing in ${skill_file}"
+done
+pass "Fusion features present in all four host protocols"
+
+# The jury flow must terminate on the weighted tally, not on unanimity. An
+# unbounded loop was the inherited behaviour and it cannot come back.
+for skill_file in SKILL.md SKILL.codex.md SKILL.gemini.md SKILL.opencode.md; do
+  grep -q "host-vote" "${skill_file}" || fail "jury host Q-flow missing in ${skill_file}"
+  grep -q "afterTurnId" "${skill_file}" || fail "vote-round anchoring by afterTurnId missing in ${skill_file}"
+done
+pass "Jury Q-flow and weighted termination wired in all four host protocols"
+
 # --- Install script checks ---
 
 if command -v shellcheck >/dev/null 2>&1; then
@@ -302,6 +429,23 @@ pass "install.sh --dry-run --codex completed"
 
 grep -q "Installed Codex skill to" "${TMP_LOG_DIR}/dry-run-codex.log" || fail "codex dry-run output missing Codex skill summary"
 pass "Codex install summary output present"
+
+# The heavy payloads must stay opt-in: a default install that quietly grew from
+# ~1 MB to ~13 MB is a regression even though nothing breaks.
+./install.sh --dry-run >"${TMP_LOG_DIR}/dry-run-default.log"
+if grep -qi "roster\|viewer" "${TMP_LOG_DIR}/dry-run-default.log"; then
+  fail "default install pulls in the roster or viewer — they must require --with-specialists / --with-viewer"
+fi
+pass "Default install excludes the optional roster and viewer payloads"
+
+./install.sh --dry-run --with-specialists --with-viewer >"${TMP_LOG_DIR}/dry-run-fusion.log"
+grep -q "domain seats, roster and memory layer" "${TMP_LOG_DIR}/dry-run-fusion.log" \
+  || fail "--with-specialists did not install the roster and memory layer"
+grep -q "meeting viewer" "${TMP_LOG_DIR}/dry-run-fusion.log" \
+  || fail "--with-viewer did not install the viewer"
+grep -q "chamber.py" "${TMP_LOG_DIR}/dry-run-fusion.log" \
+  || fail "--with-specialists did not install the chamber runtime"
+pass "--with-specialists / --with-viewer install the fusion payloads"
 
 ./install.sh --dry-run --gemini >"${TMP_LOG_DIR}/dry-run-gemini.log"
 pass "install.sh --dry-run --gemini completed"
