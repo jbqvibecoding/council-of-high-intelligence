@@ -52,6 +52,16 @@ const VOTE_REVEAL_DELAY_MS = 2450;
 const VOTE_TURN_EXTRA_HOLD_MS = 1700;
 const MEETING_RESULT_BRIDGE_URL = 'http://127.0.0.1:5176/visual-meeting-result';
 const MEETING_HISTORY_STORAGE_KEY = 'meeting-room-meeting-history-v1';
+// Evidence labels come from the council protocol; the viewer shows them so a
+// reasoning monoculture is visible at a glance rather than only in the verdict.
+const EVIDENCE_LABEL_ZH = {
+  empirical: '实证',
+  mechanistic: '机理',
+  strategic: '战略',
+  ethical: '伦理',
+  heuristic: '经验'
+};
+
 const NAMEPLATE_CALIBRATION_STORAGE_KEY = 'meeting-room-nameplate-calibration-v2';
 const NAMEPLATE_CALIBRATION_OPEN_KEY = 'meeting-room-nameplate-calibration-open-v2';
 const NAMEPLATE_VISUAL_SCALE = 0.62;
@@ -745,7 +755,11 @@ function normalizeTurnFromTimeline(event, index) {
     targetId: event.targetId || event.target,
     screenTitle: event.screenTitle || event.stance || phase,
     screenStatus: event.screenStatus || String(event.progress ?? '').slice(0, 10) || 'MEETING',
-    text: event.text || ''
+    text: event.text || '',
+    seatClass: event.seatClass,
+    evidenceLabel: event.evidenceLabel,
+    anonymizedAs: event.anonymizedAs,
+    reasoningMethod: event.reasoningMethod
   };
 }
 
@@ -814,6 +828,11 @@ function createMeetingHistoryEntryFromSession(session) {
     roleMeta,
     participants,
     runtime: session.runtime,
+    // Council engine additions. Absent on a plain meeting-room transcript, in
+    // which case every consumer below falls back to the existing behaviour.
+    protocol: session.protocol,
+    chairman: session.chairman,
+    tally: session.tally,
     summary: session.summary
   };
 }
@@ -2019,7 +2038,7 @@ function EmptySeat({ seat, layoutPlacements }) {
   );
 }
 
-function MeetingScreen({ topic, placement, layoutCalibration, deliberation, voteRound, voteCounts, motionEnabled }) {
+function MeetingScreen({ topic, placement, layoutCalibration, deliberation, voteRound, voteCounts, tally, motionEnabled }) {
   const screenDrag = useLayoutDrag({
     enabled: layoutCalibration.enabled,
     targetId: 'screen',
@@ -2085,10 +2104,55 @@ function MeetingScreen({ topic, placement, layoutCalibration, deliberation, vote
           </span>
         </div>
       )}
+      {tally && <WeightedTallyBar tally={tally} deliberation={deliberation} />}
       {voteRound && (
         <p className="screen-vote-round">{voteRound.label || voteRound.id || '投票'}</p>
       )}
     </section>
+  );
+}
+
+/**
+ * Head-count says who is loudest; the weighted tally says whether the panel
+ * actually cleared its own consensus bar. Rendering the threshold beside the
+ * bars is the point — a round that stops short of it has not agreed, however
+ * lopsided the raw count looks.
+ */
+function WeightedTallyBar({ tally, deliberation }) {
+  const options = tally?.options && typeof tally.options === 'object' ? tally.options : null;
+  const wTotal = Number(tally?.wTotal) || 0;
+  if (!options || wTotal <= 0) {
+    return null;
+  }
+
+  const threshold = Number(tally.threshold) || (2 / 3) * wTotal;
+  const entries = Object.entries(options)
+    .map(([option, weight]) => [option, Number(weight) || 0])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4);
+
+  return (
+    <div className="screen-weighted-tally" aria-label="加权计票">
+      <p className="screen-weighted-heading">
+        <span>加权计票</span>
+        <small>阈值 {threshold.toFixed(2)} / {wTotal.toFixed(2)}</small>
+      </p>
+      {entries.map(([option, weight]) => (
+        <div key={option} className="screen-weighted-row" data-cleared={weight >= threshold ? 'true' : 'false'}>
+          <span className="screen-weighted-label" title={getDeliberationOptionText(deliberation, option) || option}>
+            {option}
+          </span>
+          <span className="screen-weighted-track">
+            <i style={{ width: `${Math.min(100, (weight / wTotal) * 100)}%` }} />
+            <u style={{ left: `${Math.min(100, (threshold / wTotal) * 100)}%` }} />
+          </span>
+          <span className="screen-weighted-weight">{weight.toFixed(2)}</span>
+        </div>
+      ))}
+      {tally.consensusReached === false && (
+        <p className="screen-weighted-split">未达成共识 — 分歧原样交回</p>
+      )}
+    </div>
   );
 }
 
@@ -2197,14 +2261,29 @@ function MeetingTranscript({ currentIndex, meetingTurns, meetingRoleMeta = DEFAU
         {visibleTurns.map((turn, index) => {
           const speaker = meetingRoleMeta[turn.speakerId] || { name: '专家', title: '发言' };
           const active = index === currentIndex;
+          // In an anonymized round the seat's real identity is what the panel
+          // was NOT allowed to see. Showing it in the transcript would defeat
+          // the round, so the mask label stands in until identities are restored.
+          const masked = Boolean(turn.anonymizedAs);
 
           return (
             <article key={turn.id} className="transcript-line" data-active={active ? 'true' : 'false'}>
               <div className="transcript-speaker">
-                <strong>{speaker.name}</strong>
-                <small>{speaker.title}</small>
+                <strong>{masked ? turn.anonymizedAs : speaker.name}</strong>
+                <small>{masked ? '身份已遮蔽' : speaker.title}</small>
+                {masked && <span className="transcript-mask" title="本轮为匿名交叉质询">🎭</span>}
               </div>
               <p>{turn.text}</p>
+              {(turn.evidenceLabel || turn.seatClass === 'lens') && (
+                <div className="transcript-chips">
+                  {turn.seatClass === 'lens' && <span data-chip="lens">认知透镜</span>}
+                  {turn.evidenceLabel && (
+                    <span data-chip="evidence" data-evidence={turn.evidenceLabel}>
+                      {EVIDENCE_LABEL_ZH[turn.evidenceLabel] || turn.evidenceLabel}
+                    </span>
+                  )}
+                </div>
+              )}
             </article>
           );
         })}
@@ -2528,6 +2607,7 @@ function MeetingStage({
   deliberation,
   voteRound,
   voteCounts,
+  tally,
   voteSides = {},
   pendingVoteSides = {},
   voteAnimations = {},
@@ -2576,6 +2656,7 @@ function MeetingStage({
           deliberation={deliberation}
           voteRound={voteRound}
           voteCounts={voteCounts}
+          tally={tally}
           motionEnabled={motionEnabled}
         />
         <SpeechBubble
@@ -3843,6 +3924,7 @@ export default function App() {
             deliberation={activeMeetingDeliberation}
             voteRound={activeVoteRound}
             voteCounts={activeVoteCounts}
+            tally={activeMeeting?.tally}
             voteSides={activeVoteSides}
             pendingVoteSides={pendingVoteSides}
             voteAnimations={activeVoteAnimations}

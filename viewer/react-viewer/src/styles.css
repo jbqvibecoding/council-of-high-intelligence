@@ -1725,6 +1725,99 @@ h1 {
   box-shadow: inset 0 0 18px rgba(239, 68, 68, 0.16);
 }
 
+/* Weighted tally. The marker on each track is the 2/3 consensus threshold —
+   a bar that stops short of it has not reached consensus, whatever the raw
+   head-count on the big screen says. */
+.screen-weighted-tally {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.screen-weighted-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: rgba(226, 232, 240, 0.85);
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.screen-weighted-heading small {
+  color: rgba(148, 163, 184, 0.85);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.screen-weighted-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.screen-weighted-label {
+  flex: 0 0 42px;
+  overflow: hidden;
+  color: rgba(226, 232, 240, 0.9);
+  font-size: 9px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-weighted-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.screen-weighted-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.7);
+}
+
+.screen-weighted-row[data-cleared="true"] .screen-weighted-track i {
+  background: #34d399;
+}
+
+.screen-weighted-track u {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: rgba(248, 250, 252, 0.85);
+}
+
+.screen-weighted-weight {
+  flex: 0 0 28px;
+  color: rgba(226, 232, 240, 0.9);
+  font-size: 9px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.screen-weighted-split {
+  margin: 1px 0 0;
+  color: #fca5a5;
+  font-size: 9px;
+  font-weight: 800;
+}
+
 .screen-vote-round {
   position: absolute;
   left: 50%;
@@ -2043,6 +2136,62 @@ h1 {
 .transcript-line-empty {
   border-style: dashed;
   background: rgba(255, 255, 255, 0.025);
+}
+
+/* Council protocol surfacing: the mask marks an anonymized round, the chips
+   make a seat's class and evidence type readable without opening the verdict. */
+.transcript-mask {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+.transcript-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.transcript-chips span {
+  padding: 1px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+  color: rgba(203, 213, 225, 0.9);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.transcript-chips span[data-chip="lens"] {
+  border-color: rgba(167, 139, 250, 0.5);
+  color: #c4b5fd;
+}
+
+.transcript-chips span[data-evidence="empirical"] {
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+}
+
+.transcript-chips span[data-evidence="mechanistic"] {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+}
+
+.transcript-chips span[data-evidence="strategic"] {
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fcd34d;
+}
+
+.transcript-chips span[data-evidence="ethical"] {
+  border-color: rgba(244, 114, 182, 0.5);
+  color: #f9a8d4;
+}
+
+.transcript-chips span[data-evidence="heuristic"] {
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
 }
 
 .face-overlay {

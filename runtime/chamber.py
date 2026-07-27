@@ -14,6 +14,7 @@ Subcommands:
   import     load a finished text meeting back into the transcript
   memory     append one entry to a persona's memory.md
   compact    enforce the bounded-memory policy across persona stores
+  ledger     record a verdict and mark its outcome at the review date
   validate   validate transcripts against runtime/transcript.schema.json
   serve      serve the viewer and verify it is serving THIS meeting
 
@@ -325,6 +326,50 @@ def meeting_wrapper(topic: str, display: str, role_name: str) -> str:
 9. 除非用户明确要求简版，否则正式参会角色单次发言默认要有充分展开，通常至少 2 句。
 10. 要压短的是会议最后的统一摘要，不是中间专家发言；中间发言应保留推理细节。
 """
+
+
+def load_roster(layout: Layout) -> dict[str, Any]:
+    if not layout.roster.exists():
+        raise ChamberError(f"roster not found: {layout.roster} — run scripts/build-roster.py")
+    return read_json(layout.roster)
+
+
+def lens_role_context(layout: Layout, topic: str, seat_id: str) -> dict[str, Any]:
+    """Build a seating context for a lens seat.
+
+    A lens seat and a domain seat must look identical to the rest of the
+    runtime — same keys, same wrapper — otherwise "one engine, two seat classes"
+    is just two code paths wearing one name.
+    """
+    roster = load_roster(layout)
+    seat = next((s for s in roster["seats"] if s["id"] == seat_id and s["seatClass"] == "lens"), None)
+    if seat is None:
+        raise ChamberError(f"unknown lens seat: {seat_id}")
+
+    store = layout.personas / "lens" / seat_id
+    display = seat.get("displayNameZh") or seat["figure"]
+    return {
+        "slug": seat_id,
+        "displayName": display,
+        "roleName": seat["domain"],
+        "division": "lens",
+        "description": seat["description"],
+        "seatClass": "lens",
+        "reasoningMethod": seat["reasoningMethod"],
+        "sourceFiles": {
+            "roleCard": str(layout.root / seat["promptPath"]),
+            "profile": str(store / "profile.md"),
+            "knowledge": str(store / "knowledge.md"),
+            "memorySummary": str(store / "memory_summary.md"),
+        },
+        "baseRolePrompt": read_text(layout.root / seat["promptPath"]),
+        "personaStoreContext": {
+            "profile": compact_evidence(read_text(store / "profile.md"), 1400),
+            "knowledge": compact_evidence(read_text(store / "knowledge.md"), 2600),
+            "memorySummary": compact_evidence(read_text(store / "memory_summary.md"), 900),
+        },
+        "meetingRuntimeContext": meeting_wrapper(topic, display, seat["figure"]),
+    }
 
 
 def build_context(layout: Layout, topic: str, participant_count: int) -> dict[str, Any]:
@@ -661,9 +706,39 @@ def cmd_init(args: argparse.Namespace) -> int:
     out_file = Path(args.out).resolve() if args.out else layout.transcript
 
     formal_count = max(3, min(10, args.participants))
+    lens_ids = [s.strip() for s in (args.lens or "").split(",") if s.strip()]
+    lens_contexts = [lens_role_context(layout, args.topic, seat_id) for seat_id in lens_ids]
+    if len(lens_contexts) > formal_count:
+        raise ChamberError(f"{len(lens_contexts)} lens seats requested but only "
+                           f"{formal_count} formal seats are available")
+
+    # Lens seats are named explicitly; domain seats fill the rest by topic match.
+    # Seating both from one list is what makes a tail-risk instrument and an SRE
+    # able to question each other in the same round.
     context = build_context(layout, args.topic, max(10, formal_count))
-    contexts = context["roleContexts"]
-    formal, ambient = contexts[:formal_count], contexts[formal_count:formal_count + max(0, 10 - formal_count)]
+    domain_contexts = context["roleContexts"]
+
+    pinned = [s.strip() for s in (args.seats or "").split(",") if s.strip()]
+    if pinned:
+        by_slug = {c["slug"]: c for c in domain_contexts}
+        missing = [slug for slug in pinned if slug not in by_slug]
+        if missing:
+            # Pin a seat the topic scorer did not surface by building its
+            # context directly, so an explicit request is never silently ignored.
+            extra = build_context(layout, " ".join(missing), max(10, len(missing) * 2))
+            by_slug.update({c["slug"]: c for c in extra["roleContexts"]})
+        still_missing = [slug for slug in pinned if slug not in by_slug]
+        if still_missing:
+            raise ChamberError(f"unknown domain seat(s): {', '.join(still_missing)}")
+        domain_contexts = ([by_slug[slug] for slug in pinned] +
+                           [c for c in domain_contexts if c["slug"] not in pinned])
+
+    contexts = lens_contexts + domain_contexts
+    context["roleContexts"] = contexts
+    context["participants"] = [c["slug"] for c in contexts]
+    context["participantCount"] = len(contexts)
+    formal = contexts[:formal_count]
+    ambient = contexts[formal_count:formal_count + max(0, 10 - formal_count)]
 
     role_meta: dict[str, Any] = {
         "host": {"name": "主持人", "title": "会议主持", "lane": "center",
@@ -1097,6 +1172,112 @@ def cmd_compact(args: argparse.Namespace) -> int:
     return 0
 
 
+LEDGER_RESULTS = ("pending", "confirmed", "revised", "reversed", "inconclusive")
+
+
+def ledger_path(layout: Layout, session_id: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9._-]", "-", session_id)
+    return layout.ledger / f"{safe}.md"
+
+
+def cmd_ledger(args: argparse.Namespace) -> int:
+    """Record a verdict so it can be checked later, and check it when due.
+
+    A verdict nobody revisits is a story, not a decision. The ledger writes the
+    prediction, the owner, the review date and the evidence that would flip it
+    at the moment of deciding — before hindsight can quietly rewrite any of
+    them — and on review pushes the outcome back into each seat's memory so the
+    same seats carry it into the next session.
+    """
+    layout = Layout(repo_root(args.root))
+
+    if args.action == "list":
+        entries = []
+        for path in sorted(layout.ledger.glob("*.md")):
+            text = read_text(path)
+            field = lambda key: (re.search(rf"^- \*\*{key}\*\*: (.+)$", text, re.M) or [None, ""])[1]
+            entries.append({"session": path.stem, "reviewDate": field("Review date"),
+                            "result": field("Result"), "file": str(path)})
+        emit({"ok": True, "count": len(entries), "entries": entries})
+        return 0
+
+    path = ledger_path(layout, args.session)
+
+    if args.action == "open":
+        if path.exists() and not args.force:
+            raise ChamberError(f"ledger entry already exists: {path} (pass --force to replace)")
+        panel = [s for s in (args.panel or "").split(",") if s]
+        body = "\n".join([
+            f"# Outcome ledger — {args.session}",
+            "",
+            f"- **Opened**: {utc_now()}",
+            f"- **Problem**: {args.problem}",
+            f"- **Recommendation**: {args.recommendation}",
+            f"- **Prediction**: {args.prediction}",
+            f"- **Owner**: {args.owner}",
+            f"- **Review date**: {args.review_date}",
+            f"- **Flip evidence**: {args.flip_evidence}",
+            f"- **Panel**: {', '.join(panel) if panel else '~unknown'}",
+            "- **Result**: pending",
+            "",
+            "## Review log",
+            "",
+            "<!-- ledger_review:start -->",
+            "_Not yet reviewed._",
+            "<!-- ledger_review:end -->",
+            "",
+            "> At the checkpoint, mark the result confirmed, revised, reversed or",
+            "> inconclusive. Do not rewrite the original prediction or rationale —",
+            "> a ledger that gets edited to match the outcome measures nothing.",
+            "",
+        ])
+        write_text(path, body)
+        emit({"ok": True, "action": "open", "session": args.session, "file": str(path),
+              "reviewDate": args.review_date, "panel": panel})
+        return 0
+
+    # review
+    if not path.exists():
+        raise ChamberError(f"no ledger entry for session: {args.session}")
+    text = read_text(path)
+    if args.result not in LEDGER_RESULTS:
+        raise ChamberError(f"result must be one of {', '.join(LEDGER_RESULTS)}")
+
+    text = re.sub(r"^- \*\*Result\*\*: .+$", f"- **Result**: {args.result}", text, count=1, flags=re.M)
+    entry = f"### {utc_now()} — {args.result}\n\n{args.note or '_No note supplied._'}"
+    existing = re.search(r"<!-- ledger_review:start -->\n(.*?)\n<!-- ledger_review:end -->",
+                         text, re.S)
+    previous = (existing.group(1).strip() if existing else "")
+    if previous == "_Not yet reviewed._":
+        previous = ""
+    text = replace_marked_block(text, "<!-- ledger_review:start -->", "<!-- ledger_review:end -->",
+                                "\n\n".join(filter(None, [entry, previous])))
+    write_text(path, text)
+
+    # Push the outcome into each seat's memory. Appending to memory.md rather
+    # than rewriting memory_summary.md means the existing compaction policy
+    # folds it in on its own schedule — no second memory model to keep honest.
+    panel_match = re.search(r"^- \*\*Panel\*\*: (.+)$", text, re.M)
+    problem_match = re.search(r"^- \*\*Problem\*\*: (.+)$", text, re.M)
+    seats = [s.strip() for s in (panel_match.group(1) if panel_match else "").split(",")
+             if s.strip() and s.strip() != "~unknown"]
+    written, skipped = [], []
+    for seat in seats:
+        try:
+            append_persona_memory(
+                layout, seat, f"裁决复查：{problem_match.group(1) if problem_match else args.session}",
+                stance=f"{args.result}", basis=args.note or "",
+                risk="本条来自 outcome ledger 复查，下次同类判断时应先回看这次预测是否成立。",
+                apply=True)
+            written.append(seat)
+        except ChamberError:
+            skipped.append(seat)
+
+    emit({"ok": True, "action": "review", "session": args.session, "result": args.result,
+          "file": str(path), "memoryWritten": written, "memorySkipped": skipped})
+    return 0
+
+
 JSON_TYPES: dict[str, Any] = {
     "object": dict, "array": list, "string": str, "boolean": bool,
     "number": (int, float), "integer": int, "null": type(None),
@@ -1204,47 +1385,79 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
-    """Serve the viewer and confirm it is serving THIS meeting, never a stale one."""
+    """Serve the viewer and confirm it is serving THIS meeting, never a stale one.
+
+    The React app's vite config maps `viewer/art` to the server root, so the
+    transcript lives at `/meeting-runtime.json` and the bundle at `/index.html`.
+    Requests resolve art-first: the build snapshots art at build time, and a
+    live meeting rewrites the transcript after every turn, so serving the built
+    copy would freeze the meeting at whenever the bundle was last built.
+    """
     import http.server
     import socketserver
     import threading
     import urllib.request
 
     layout = Layout(repo_root(args.root))
-    if not layout.viewer.exists():
-        raise ChamberError(f"viewer path does not exist: {layout.viewer}")
+    dist = layout.viewer / "react-viewer" / "dist"
+    if not dist.exists():
+        emit({"ok": False, "server": "viewer_not_built", "distPath": str(dist),
+              "message": "The viewer bundle is not built. Run "
+                         "`npm --prefix viewer/react-viewer install && "
+                         "npm --prefix viewer/react-viewer run build`, or omit the viewer "
+                         "link and continue the text meeting."})
+        return 1
 
     expected_id = ""
     if layout.transcript.exists():
         expected_id = str(load_transcript(layout.transcript).get("id", ""))
 
-    handler = type("ViewerHandler", (http.server.SimpleHTTPRequestHandler,),
-                   {"__init__": lambda self, *a, **kw: http.server.SimpleHTTPRequestHandler.__init__(
-                       self, *a, directory=str(layout.viewer), **kw),
-                    "log_message": lambda self, *a: None})
+    art_root, dist_root = layout.art, dist
+
+    class ViewerHandler(http.server.SimpleHTTPRequestHandler):
+        def translate_path(self, path: str) -> str:  # noqa: D102
+            relative = path.split("?", 1)[0].split("#", 1)[0].lstrip("/") or "index.html"
+            # Reject traversal before it reaches the filesystem.
+            resolved_relative = Path(relative)
+            if resolved_relative.is_absolute() or ".." in resolved_relative.parts:
+                return str(dist_root / "index.html")
+            live = art_root / resolved_relative
+            if live.is_file():
+                return str(live)
+            return str(dist_root / resolved_relative)
+
+        def end_headers(self) -> None:  # noqa: D102
+            # The viewer polls the transcript; a cached response would show a
+            # stale meeting, which the launch contract forbids outright.
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
+        def log_message(self, *args_: Any) -> None:  # noqa: D102
+            pass
 
     socketserver.TCPServer.allow_reuse_address = True
     try:
-        server = socketserver.TCPServer(("127.0.0.1", args.port), handler)
+        server = socketserver.TCPServer(("127.0.0.1", args.port), ViewerHandler)
     except OSError as error:
         emit({"ok": False, "server": "port_unavailable", "port": args.port,
               "message": f"cannot bind 127.0.0.1:{args.port}: {error}. "
-                         "Continue the text meeting without the viewer link."})
+                         "Try another port, or continue the text meeting without the viewer."})
         return 1
 
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{args.port}/?session=art/meeting-runtime.json"
+    url = f"http://127.0.0.1:{args.port}/?session=meeting-runtime.json"
 
     served_id, matches = "", False
     try:
         with urllib.request.urlopen(
-                f"http://127.0.0.1:{args.port}/art/meeting-runtime.json", timeout=5) as response:
+                f"http://127.0.0.1:{args.port}/meeting-runtime.json", timeout=5) as response:
             served_id = str(json.loads(response.read().decode("utf-8")).get("id", ""))
         matches = bool(expected_id) and served_id == expected_id
     except Exception as error:  # noqa: BLE001 — any failure means "cannot confirm"
         served_id = f"unreadable: {error}"
 
-    emit({"ok": matches, "url": url, "viewerPath": str(layout.viewer), "port": args.port,
+    emit({"ok": matches, "url": url, "viewerPath": str(dist), "artPath": str(art_root),
+          "port": args.port,
           "servedSession": {"expectedId": expected_id, "servedId": served_id, "matches": matches},
           "viewerLinkOptional": True, "browserOpenStrategy": "manual-click",
           "message": ("Viewer ready — present the link as a clickable Markdown link and do not auto-open it."
@@ -1275,6 +1488,10 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--mode", choices=["discussion", "jury_deliberation"], default="discussion")
     init.add_argument("--protocol-mode", help="engine mode preset recorded in protocol.mode")
     init.add_argument("--participants", type=int, default=8)
+    init.add_argument("--lens", default="",
+                      help="comma-separated lens seat ids to seat alongside domain seats")
+    init.add_argument("--seats", default="",
+                      help="comma-separated domain seat ids to pin ahead of topic-matched seats")
     init.add_argument("--out")
     init.add_argument("--label-a", default="")
     init.add_argument("--label-b", default="")
@@ -1349,6 +1566,21 @@ def build_parser() -> argparse.ArgumentParser:
     compact.add_argument("--max-bullets", type=int, default=24)
     compact.add_argument("--apply", action="store_true")
     compact.set_defaults(func=cmd_compact)
+
+    ledger = subparsers.add_parser("ledger", help="record a verdict and check it when due")
+    ledger.add_argument("action", choices=["open", "review", "list"])
+    ledger.add_argument("--session", default="")
+    ledger.add_argument("--problem", default="")
+    ledger.add_argument("--recommendation", default="")
+    ledger.add_argument("--prediction", default="")
+    ledger.add_argument("--owner", default="~unknown")
+    ledger.add_argument("--review-date", default="~unset")
+    ledger.add_argument("--flip-evidence", default="")
+    ledger.add_argument("--panel", default="", help="comma-separated seat ids")
+    ledger.add_argument("--result", choices=list(LEDGER_RESULTS), default="pending")
+    ledger.add_argument("--note", default="")
+    ledger.add_argument("--force", action="store_true")
+    ledger.set_defaults(func=cmd_ledger)
 
     validate = subparsers.add_parser("validate", help="validate transcripts against the schema")
     validate.add_argument("files", nargs="*", help="default: every JSON file under viewer/art/")
