@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$Topic = '',
 [ValidateSet('discussion','jury_deliberation')]
 [string]$Mode = 'discussion',
@@ -47,15 +47,17 @@ $Text = [pscustomobject]@{
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
-$startViewerScript = Join-Path $SkillRoot 'scripts\start_visual_meeting.ps1'
-$clickMeetingLinkScript = Join-Path $SkillRoot 'scripts\click_latest_meeting_link.ps1'
-$initializeLiveScript = Join-Path $SkillRoot 'runtime\initialize_live_meeting.ps1'
-$defaultSessionFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\current-session.json'
-$defaultRuntimeFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\meeting-runtime.json'
+$startViewerScript = Join-Path $SkillRoot 'runtime/legacy-powershell/start_visual_meeting.ps1'
+$clickMeetingLinkScript = Join-Path $SkillRoot 'runtime/legacy-powershell/click_latest_meeting_link.ps1'
+$initializeLiveScript = Join-Path $SkillRoot 'runtime/legacy-powershell/initialize_live_meeting.ps1'
+$defaultSessionFile = Join-Path $SkillRoot 'viewer/art/current-session.json'
+$defaultRuntimeFile = Join-Path $SkillRoot 'viewer/art/meeting-runtime.json'
 $LiveTurnDelayMs = [Math]::Max(0, $LiveTurnDelayMs)
 
 function Get-SessionRoleLine {

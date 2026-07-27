@@ -21,14 +21,16 @@ function U {
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
-$buildContextScript = Join-Path $SkillRoot 'scripts\build_meeting_authoring_context.ps1'
-$fallbackSessionScript = Join-Path $SkillRoot 'scripts\new_visual_meeting_session.ps1'
-$defaultSessionFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\current-session.json'
-$defaultRuntimeFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\meeting-runtime.json'
+$buildContextScript = Join-Path $SkillRoot 'runtime/legacy-powershell/build_meeting_authoring_context.ps1'
+$fallbackSessionScript = Join-Path $SkillRoot 'runtime/legacy-powershell/new_visual_meeting_session.ps1'
+$defaultSessionFile = Join-Path $SkillRoot 'viewer/art/current-session.json'
+$defaultRuntimeFile = Join-Path $SkillRoot 'viewer/art/meeting-runtime.json'
 
 if (-not $OutFile) {
   $OutFile = $defaultRuntimeFile
@@ -596,7 +598,7 @@ elseif ($UseCurrentSession) {
   $sourceFile = $defaultSessionFile
 }
 else {
-  $tempSourceFile = Join-Path $SkillRoot ('assets\expert-meeting-viewer\art\current-session.runtime-source-{0}.json' -f ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()))
+  $tempSourceFile = Join-Path $SkillRoot ('viewer/art/current-session.runtime-source-{0}.json' -f ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()))
   $null = & $fallbackSessionScript -Topic $Topic -Mode $Mode -ParticipantCount $ParticipantCount -SkillRoot $SkillRoot -OutFile $tempSourceFile -Apply
   $sourceFile = $tempSourceFile
 }

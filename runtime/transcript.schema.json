@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/0xNyk/council-of-high-intelligence/runtime/transcript.schema.json",
+  "title": "Chamber meeting transcript",
+  "description": "The single JSON contract written by runtime/chamber.py and read by the viewer. Schema 1.4.0 is the inherited meeting-room shape; the council engine adds protocol/chairman/tally and the per-turn seatClass, evidenceLabel, anonymizedAs, provider and reasoningMethod fields. Every council addition is additive — a reader that predates them ignores them and still renders the meeting.",
+  "type": "object",
+  "required": ["version", "id", "layout", "topic", "mode", "participants", "roleMeta", "turns"],
+  "properties": {
+    "version": { "type": "string", "const": "1.4.0" },
+    "id": { "type": "string", "minLength": 1 },
+    "startedAt": { "type": "string" },
+    "endedAt": { "type": "string" },
+    "layout": { "type": "string", "enum": ["vertical-long-table"] },
+    "title": { "type": "string" },
+    "topic": { "type": "string" },
+    "generator": { "type": "string" },
+    "mode": { "type": "string", "enum": ["discussion", "jury_deliberation"] },
+    "participants": { "type": "array", "items": { "type": "string" } },
+
+    "roleMeta": {
+      "type": "object",
+      "description": "Seat metadata keyed by roleId. `host` is always present.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "title", "lane"],
+        "properties": {
+          "name": { "type": "string" },
+          "title": { "type": "string" },
+          "lane": { "type": "string", "enum": ["left", "right", "center"] },
+          "department": { "type": "string" },
+          "seatClass": { "$ref": "#/$defs/seatClass" },
+          "ambientState": { "type": "string", "enum": ["nod", "reserve", "thinking", "phone", "zzz"] },
+          "ambientLabel": { "type": "string" },
+          "ambientVote": { "type": "string", "enum": ["agree", "a", "b", "z"] },
+          "canSpeak": { "type": "boolean" },
+          "speechStyle": { "type": "string" },
+          "defaultUtterance": { "type": "string" }
+        }
+      }
+    },
+
+    "protocol": {
+      "type": "object",
+      "description": "Council engine additions. Absent on a plain meeting-room transcript.",
+      "properties": {
+        "mode": { "type": "string" },
+        "rounds": { "type": "integer", "minimum": 0 },
+        "anonymizedRounds": { "type": "array", "items": { "type": "integer" } },
+        "enforcement": { "type": "object" }
+      }
+    },
+
+    "chairman": {
+      "type": "object",
+      "description": "The synthesizer seat — never a deliberating member in the same session.",
+      "properties": {
+        "name": { "type": "string" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "rationale": { "type": "string" }
+      }
+    },
+
+    "tally": {
+      "type": "object",
+      "description": "Confidence-weighted stance tally. `wTotal` uses base weights, so a hesitant panel raises its own consensus bar instead of shrinking the denominator.",
+      "properties": {
+        "options": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "wTotal": { "type": "number" },
+        "threshold": { "type": "number" },
+        "domainWeightSeat": { "type": ["string", "null"] },
+        "consensusReached": { "type": "boolean" },
+        "stances": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["roleId", "stance"],
+            "properties": {
+              "roleId": { "type": "string" },
+              "stance": { "type": "string" },
+              "confidence": { "type": "string", "enum": ["high", "med", "low"] },
+              "dealbreaker": { "type": "boolean" },
+              "baseWeight": { "type": "number" },
+              "voteWeight": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+
+    "deliberation": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "labelA": { "type": "string" },
+        "labelB": { "type": "string" },
+        "labelZ": { "type": "string" },
+        "detailA": { "type": "string" },
+        "detailB": { "type": "string" },
+        "detailZ": { "type": "string" },
+        "voteRounds": { "type": "array", "items": { "$ref": "#/$defs/voteRound" } }
+      }
+    },
+
+    "runtime": {
+      "type": "object",
+      "required": ["status", "hostStage", "formalParticipants", "ambientParticipants"],
+      "properties": {
+        "version": { "type": "string" },
+        "kind": { "type": "string" },
+        "status": { "type": "string" },
+        "topic": { "type": "string" },
+        "currentOptions": { "type": "object" },
+        "hostStage": { "type": "string" },
+        "round": { "type": "integer", "minimum": 0 },
+        "host": { "type": "string" },
+        "mode": { "type": "string" },
+        "participantTarget": { "type": "integer" },
+        "formalTarget": { "type": "integer" },
+        "ambientTarget": { "type": "integer" },
+        "participantMin": { "type": "integer" },
+        "participantDefault": { "type": "integer" },
+        "participantMax": { "type": "integer" },
+        "formalParticipants": { "type": "array", "items": { "type": "object" } },
+        "ambientParticipants": { "type": "array", "items": { "type": "object" } },
+        "thinking": { "type": "array", "items": { "type": "object" } },
+        "queue": { "type": "array", "items": { "type": "object" } },
+        "recentKeyTurns": { "type": "array", "items": { "type": "object" } },
+        "unresolvedDisagreements": { "type": "array", "items": { "type": "string" } },
+        "voteSnapshot": { "type": "object" },
+        "consensusDraft": { "type": "array" },
+        "nextQuestions": { "type": "array", "items": { "type": "string" } },
+        "lastSpeakerId": { "type": "string" },
+        "pendingSpeaker": { "type": ["object", "null"] },
+        "turnCount": { "type": "integer", "minimum": 0 },
+        "note": { "type": "string" },
+        "contextFile": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+
+    "turns": { "type": "array", "items": { "$ref": "#/$defs/turn" } },
+
+    "summary": {
+      "type": "object",
+      "description": "Empty while the meeting runs. On completion the four inherited fields are required by the chat handoff; the council engine adds four more.",
+      "properties": {
+        "consensus": { "type": "array", "items": { "type": "string" } },
+        "nextActions": { "type": "array", "items": { "type": "string" } },
+        "implementationPlan": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "owner", "deliverable", "acceptance"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "owner": { "type": "string" },
+              "deliverable": { "type": "string" },
+              "acceptance": { "type": "string" },
+              "riskBoundary": { "type": "string" }
+            }
+          }
+        },
+        "recommendedWorkers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["roleId", "name", "priority", "task", "deliverable"],
+            "properties": {
+              "roleId": { "type": "string" },
+              "name": { "type": "string" },
+              "title": { "type": "string" },
+              "priority": { "type": "string" },
+              "task": { "type": "string" },
+              "scope": { "type": "string" },
+              "deliverable": { "type": "string" }
+            }
+          }
+        },
+        "killCriteria": { "type": "array", "items": { "type": "string" } },
+        "minorityReport": { "type": "array", "items": { "type": "string" } },
+        "unresolvedQuestions": { "type": "array", "items": { "type": "string" } },
+        "outcomeLedger": {
+          "type": "object",
+          "properties": {
+            "prediction": { "type": "string" },
+            "owner": { "type": "string" },
+            "reviewDate": { "type": "string" },
+            "flipEvidence": { "type": "string" },
+            "result": { "type": "string", "enum": ["pending", "confirmed", "revised", "reversed", "inconclusive"] }
+          }
+        },
+        "futureAnimationIdea": { "type": "string" }
+      }
+    }
+  },
+
+  "$defs": {
+    "seatClass": {
+      "type": "string",
+      "enum": ["lens", "domain", "ambient", "host", "chairman"]
+    },
+    "turn": {
+      "type": "object",
+      "required": ["id", "speakerId", "type", "text"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "speakerId": { "type": "string", "minLength": 1 },
+        "phase": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["speak", "challenge", "vote", "control", "consensus", "decision", "conclusion"]
+        },
+        "screenTitle": { "type": "string" },
+        "screenStatus": { "type": "string" },
+        "text": { "type": "string", "minLength": 1 },
+        "seatClass": { "$ref": "#/$defs/seatClass" },
+        "evidenceLabel": {
+          "type": "string",
+          "enum": ["empirical", "mechanistic", "strategic", "ethical", "heuristic"]
+        },
+        "anonymizedAs": {
+          "type": "string",
+          "description": "Round-2 mask label (Member A, Member B, …). Present only on turns produced while identities were masked."
+        },
+        "provider": { "type": "string" },
+        "reasoningMethod": { "type": "string" }
+      }
+    },
+    "voteRound": {
+      "type": "object",
+      "required": ["id", "afterTurnId", "counts", "votes"],
+      "description": "Vote rounds anchor to a host turn by id. Legacy index fields are forbidden — a non-host turn must never be able to control a vote.",
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "afterTurnId": { "type": "string", "minLength": 1 },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "a": { "type": "integer", "minimum": 0 },
+            "b": { "type": "integer", "minimum": 0 },
+            "z": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "votes": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "enum": ["a", "b", "z"] }
+        },
+        "voterCount": { "type": "integer", "minimum": 0 }
+      },
+      "not": {
+        "anyOf": [
+          { "required": ["activationIndex"] },
+          { "required": ["afterTurnIndex"] },
+          { "required": ["beforeTurnIndex"] },
+          { "required": ["beforeTurnId"] },
+          { "required": ["turnIndex"] }
+        ]
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$SkillRoot = '',
   [string]$WorkspaceRoot = '',
   [string]$GlobalSkillsRoot = '',
@@ -9,7 +9,9 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
@@ -24,21 +26,21 @@ if (-not $GlobalSkillsRoot) {
 $GlobalSkillsRoot = [System.IO.Path]::GetFullPath($GlobalSkillsRoot)
 
 $skillFile = Join-Path $SkillRoot 'SKILL.md'
-$startScript = Join-Path $SkillRoot 'scripts\start_expert_panel_meeting.ps1'
-$newSessionScript = Join-Path $SkillRoot 'scripts\new_visual_meeting_session.ps1'
-$liveRuntimeScript = Join-Path $SkillRoot 'runtime\run_live_meeting.ps1'
-$initializeLiveScript = Join-Path $SkillRoot 'runtime\initialize_live_meeting.ps1'
-$setThinkingScript = Join-Path $SkillRoot 'runtime\set_live_meeting_thinking.ps1'
-$appendLiveTurnScript = Join-Path $SkillRoot 'runtime\append_live_meeting_turn.ps1'
-$appendPersonaMemoryScript = Join-Path $SkillRoot 'runtime\append_meeting_persona_memory.ps1'
-$importTextMeetingScript = Join-Path $SkillRoot 'runtime\import_text_meeting_result.ps1'
-$clickLinkScript = Join-Path $SkillRoot 'scripts\click_latest_meeting_link.ps1'
-$viewerAppFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\react-viewer\src\App.jsx'
-$viewerStyleFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\react-viewer\src\styles.css'
-$currentSessionFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\current-session.json'
-$runtimeSessionFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\meeting-runtime.json'
-$roleNameZhFile = Join-Path $SkillRoot 'references\ROLE_NAME_ZH.md'
-$removedInAppScript = Join-Path $SkillRoot 'scripts\open_inapp_browser_url.ps1'
+$startScript = Join-Path $SkillRoot 'runtime/legacy-powershell/start_expert_panel_meeting.ps1'
+$newSessionScript = Join-Path $SkillRoot 'runtime/legacy-powershell/new_visual_meeting_session.ps1'
+$liveRuntimeScript = Join-Path $SkillRoot 'runtime/legacy-powershell/run_live_meeting.ps1'
+$initializeLiveScript = Join-Path $SkillRoot 'runtime/legacy-powershell/initialize_live_meeting.ps1'
+$setThinkingScript = Join-Path $SkillRoot 'runtime/legacy-powershell/set_live_meeting_thinking.ps1'
+$appendLiveTurnScript = Join-Path $SkillRoot 'runtime/legacy-powershell/append_live_meeting_turn.ps1'
+$appendPersonaMemoryScript = Join-Path $SkillRoot 'runtime/legacy-powershell/append_meeting_persona_memory.ps1'
+$importTextMeetingScript = Join-Path $SkillRoot 'runtime/legacy-powershell/import_text_meeting_result.ps1'
+$clickLinkScript = Join-Path $SkillRoot 'runtime/legacy-powershell/click_latest_meeting_link.ps1'
+$viewerAppFile = Join-Path $SkillRoot 'viewer/react-viewer/src/App.jsx'
+$viewerStyleFile = Join-Path $SkillRoot 'viewer/react-viewer/src/styles.css'
+$currentSessionFile = Join-Path $SkillRoot 'viewer/art/current-session.json'
+$runtimeSessionFile = Join-Path $SkillRoot 'viewer/art/meeting-runtime.json'
+$roleNameZhFile = Join-Path $SkillRoot 'roster/names.zh.md'
+$removedInAppScript = Join-Path $SkillRoot 'runtime/legacy-powershell/open_inapp_browser_url.ps1'
 $workspaceAgents = Join-Path $WorkspaceRoot 'AGENTS.md'
 $deepseekSkill = Join-Path $GlobalSkillsRoot 'deepseek-plan-debate'
 $oldAgencyAgentsSkill = Join-Path $GlobalSkillsRoot 'agency-agents'

@@ -22,12 +22,14 @@ function U {
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
 if (-not $RuntimeFile) {
-  $RuntimeFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\meeting-runtime.json'
+  $RuntimeFile = Join-Path $SkillRoot 'viewer/art/meeting-runtime.json'
 }
 
 function Read-Utf8JsonFile {

@@ -24,7 +24,7 @@ function Write-LaunchResult {
 }
 
 $skillRoot = Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')
-$viewerPath = Join-Path $skillRoot 'assets\expert-meeting-viewer\react-viewer'
+$viewerPath = Join-Path $skillRoot 'viewer/react-viewer'
 $url = "http://127.0.0.1:$Port/"
 $result = [ordered]@{
   ok = $false

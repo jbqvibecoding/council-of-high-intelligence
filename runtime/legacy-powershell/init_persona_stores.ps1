@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$SkillRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$SkillRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$RoleSlug,
     [switch]$Force
 )
@@ -50,9 +50,9 @@ function Expand-Template {
     return $result
 }
 
-$manifestPath = Join-Path $SkillRoot "references\roles_manifest.json"
-$templateRoot = Join-Path $SkillRoot "references\persona_templates"
-$personasRoot = Join-Path $SkillRoot "references\personas"
+$manifestPath = Join-Path $SkillRoot "roster/roles_manifest.json"
+$templateRoot = Join-Path $SkillRoot "memory/templates"
+$personasRoot = Join-Path $SkillRoot "memory/personas"
 
 if (-not (Test-Path -LiteralPath $manifestPath)) {
     throw "roles_manifest.json not found: $manifestPath"
@@ -125,7 +125,7 @@ $storeManifest = [ordered]@{
 }
 
 $manifestJson = $storeManifest | ConvertTo-Json -Depth 4
-Write-TextFile (Join-Path $SkillRoot "references\persona_store_manifest.json") $manifestJson $true | Out-Null
+Write-TextFile (Join-Path $SkillRoot "memory/persona_store_manifest.json") $manifestJson $true | Out-Null
 
 Write-Host "Persona store initialization complete."
 Write-Host "Roles processed: $($roles.Count)"

@@ -29,14 +29,16 @@ function U {
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
 if (-not $RuntimeFile) {
-  $RuntimeFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\meeting-runtime.json'
+  $RuntimeFile = Join-Path $SkillRoot 'viewer/art/meeting-runtime.json'
 }
-$appendPersonaMemoryScript = Join-Path $SkillRoot 'runtime\append_meeting_persona_memory.ps1'
+$appendPersonaMemoryScript = Join-Path $SkillRoot 'runtime/legacy-powershell/append_meeting_persona_memory.ps1'
 
 function Read-Utf8JsonFile {
   param([string]$Path)
@@ -245,7 +247,7 @@ function Test-PersonaStoreForRole {
     return $false
   }
 
-  $personasRoot = Join-Path $Root 'references\personas'
+  $personasRoot = Join-Path $Root 'memory/personas'
   if (-not (Test-Path -LiteralPath $personasRoot)) {
     return $false
   }

@@ -20,15 +20,17 @@ function U {
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
 $ParticipantCount = [Math]::Max(5, [Math]::Min(10, $ParticipantCount))
-$buildContextScript = Join-Path $SkillRoot 'scripts\build_meeting_authoring_context.ps1'
+$buildContextScript = Join-Path $SkillRoot 'runtime/legacy-powershell/build_meeting_authoring_context.ps1'
 
 if (-not $OutFile) {
-  $OutFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\live-jury-demo-session.json'
+  $OutFile = Join-Path $SkillRoot 'viewer/art/live-jury-demo-session.json'
 }
 
 function Write-Utf8JsonFile {

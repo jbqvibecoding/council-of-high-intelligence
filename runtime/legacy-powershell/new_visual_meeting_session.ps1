@@ -1,4 +1,4 @@
-﻿param(
+param(
   [Parameter(Mandatory = $true)]
   [string]$Topic,
   [ValidateSet('jury_deliberation')]
@@ -15,18 +15,20 @@ $Utf8Json = [System.Text.UTF8Encoding]::new($false)
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
-$buildContextScript = Join-Path $SkillRoot 'scripts\build_meeting_authoring_context.ps1'
-$RoleManifestPath = Join-Path $SkillRoot 'references\roles_manifest.json'
-$RoleRoot = Join-Path $SkillRoot 'references\roles'
-$PersonaRoot = Join-Path $SkillRoot 'references\personas'
-$RoleNameZhPath = Join-Path $SkillRoot 'references\ROLE_NAME_ZH.md'
+$buildContextScript = Join-Path $SkillRoot 'runtime/legacy-powershell/build_meeting_authoring_context.ps1'
+$RoleManifestPath = Join-Path $SkillRoot 'roster/roles_manifest.json'
+$RoleRoot = Join-Path $SkillRoot 'roster/specialists'
+$PersonaRoot = Join-Path $SkillRoot 'memory/personas'
+$RoleNameZhPath = Join-Path $SkillRoot 'roster/names.zh.md'
 
 if (-not $OutFile) {
-  $OutFile = Join-Path $SkillRoot 'assets\expert-meeting-viewer\art\current-session.json'
+  $OutFile = Join-Path $SkillRoot 'viewer/art/current-session.json'
 }
 
 function Read-TextFile {
@@ -235,7 +237,7 @@ function Resolve-RolePath {
   }
 
   if ($Role.reference_path) {
-    $relative = ([string]$Role.reference_path) -replace '^references[\\/]+roles[\\/]+', ''
+    $relative = ([string]$Role.reference_path) -replace '^(references|roster)[\\/]+(roles|specialists)[\\/]+', ''
     $candidates.Add((Join-Path $Root $relative))
   }
 

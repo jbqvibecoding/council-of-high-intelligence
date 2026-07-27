@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$SkillRoot = ''
 )
 
@@ -6,12 +6,14 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $SkillRoot) {
   $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $PSCommandPath }
-  $SkillRoot = Split-Path -Parent $scriptDir
+  # Relocated from <root>/scripts and <root>/runtime into
+  # <root>/runtime/legacy-powershell, so the repo root is two levels up.
+  $SkillRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 }
 
 $SkillRoot = [System.IO.Path]::GetFullPath($SkillRoot)
-$manifestPath = Join-Path $SkillRoot 'references\roles_manifest.json'
-$outPath = Join-Path $SkillRoot 'assets\expert-meeting-viewer\react-viewer\src\roleExpressionProfiles.generated.js'
+$manifestPath = Join-Path $SkillRoot 'roster/roles_manifest.json'
+$outPath = Join-Path $SkillRoot 'viewer/react-viewer/src/roleExpressionProfiles.generated.js'
 
 if (-not (Test-Path -LiteralPath $manifestPath)) {
   throw "roles_manifest.json not found: $manifestPath"

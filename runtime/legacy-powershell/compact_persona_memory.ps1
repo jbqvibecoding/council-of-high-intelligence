@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$SkillRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$SkillRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$RoleSlug,
     [int]$KeepEntries = 12,
     [int]$MaxSummaryBullets = 24,
@@ -140,7 +140,7 @@ function New-SummaryBullets {
     return @($bullets)
 }
 
-$personasRoot = Join-Path $SkillRoot "references\personas"
+$personasRoot = Join-Path $SkillRoot "memory/personas"
 $personaDirs = Get-PersonaDirs $personasRoot $RoleSlug
 $changed = 0
 $checked = 0
