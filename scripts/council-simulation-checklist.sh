@@ -377,7 +377,7 @@ pass "All ${agent_count} lens seats have a persona store"
 # numbers instead of invented ones, so a stale fixture is a real defect: the
 # prototype would display figures that were never true.
 if [[ -d "docs/design" ]]; then
-  for design_doc in README.md 00-master-brief.md fixtures.md 01-convene.md 02-stage.md \
+  for design_doc in README.md 00-master-brief.md fixtures.md ALL-IN-ONE.md 01-convene.md 02-stage.md \
                     03-feed.md 04-tally.md 05-jury.md 06-verdict.md 07-roster.md 08-ledger.md; do
     [[ -f "docs/design/${design_doc}" ]] || fail "docs/design/${design_doc} is missing"
   done
@@ -388,6 +388,23 @@ if [[ -d "docs/design" ]]; then
   else
     fail "docs/design/fixtures.md is stale — run python3 scripts/build-design-fixtures.py"
   fi
+
+  if python3 scripts/build-design-allinone.py --check >/dev/null 2>&1; then
+    pass "Design all-in-one is current"
+  else
+    fail "docs/design/ALL-IN-ONE.md is stale — run python3 scripts/build-design-allinone.py"
+  fi
+
+  # Instagram is a visual reference only. Any of its product concepts appearing
+  # in a prompt would smuggle its information architecture in with the styling,
+  # and the result would be a social app wearing a deliberation tool's data.
+  if grep -rqiE "story tray|story ring|poll sticker|profile page|profile grid|explore grid|模式映射" \
+       --include="*.md" docs/design/; then
+    grep -rniE "story tray|story ring|poll sticker|profile page|profile grid|explore grid|模式映射" \
+      --include="*.md" docs/design/ || true
+    fail "a design prompt maps an Instagram product pattern onto a feature — Instagram is a visual reference only"
+  fi
+  pass "Instagram is referenced for visual style only, not product patterns"
 
   # Every seat id quoted in a design prompt must exist in the roster. A prompt
   # naming a seat that was renamed or removed would have a designer building a
