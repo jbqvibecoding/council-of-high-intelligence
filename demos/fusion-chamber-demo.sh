@@ -40,7 +40,7 @@ $CHAMBER append --file "${TRANSCRIPT}" --speaker council-taleb --seat-class lens
 
 $CHAMBER append --file "${TRANSCRIPT}" --speaker engineering-sre --seat-class domain \
   --reasoning-method error-budget-accounting --evidence-label empirical --skip-persona-memory \
-  --text "从错误预算看，开源协议层等于把 issue 流量接到我们没有 SLO 的入口上。现在没有对外的响应承诺，社区提一个复现不了的 bug，我们就得从生产错误预算里挪人去查。我不反对开源，但要求先定两件事：对外 issue 的响应目标写进 SLO，以及一条明确的\"不支持\"边界，否则第一个季度就会用生产可用性去补社区响应。"
+  --text "从错误预算看，开源协议层等于把 issue 流量接到我们没有 SLO 的入口上。现在没有对外的响应承诺，社区提一个复现不了的 bug，我们就得从生产错误预算里挪人去查。我不反对开源，但要求先定两件事：对外 issue 的响应目标写进 SLO，以及一条明确的「不支持」边界，否则第一个季度就会用生产可用性去补社区响应。"
 
 $CHAMBER append --file "${TRANSCRIPT}" --speaker compliance-auditor --seat-class domain \
   --reasoning-method regulatory-boundary-check --evidence-label ethical --skip-persona-memory \
@@ -49,7 +49,7 @@ $CHAMBER append --file "${TRANSCRIPT}" --speaker compliance-auditor --seat-class
 echo "== 4. Round 2 — cross-examination with identities masked =="
 $CHAMBER append --file "${TRANSCRIPT}" --speaker engineering-sre --type challenge --seat-class domain \
   --anonymized-as "Member B" --evidence-label mechanistic --skip-persona-memory \
-  --text "我最不同意 Member C 的排序。许可可追溯是必要条件，但它是一次性工作；响应承诺是持续负债。把一次性工作当成唯一门槛，会让我们在合规通过的当天就开始透支错误预算。Member A 的 barbell 反而强化了我的点：中间地带的成本主要落在运维,不在法务。"
+  --text "我最不同意 Member C 的排序。许可可追溯是必要条件，但它是一次性工作；响应承诺是持续负债。把一次性工作当成唯一门槛，会让我们在合规通过的当天就开始透支错误预算。Member A 的 barbell 反而强化了我的点：中间地带的成本主要落在运维，不在法务。"
 
 $CHAMBER append --file "${TRANSCRIPT}" --speaker compliance-auditor --type challenge --seat-class domain \
   --anonymized-as "Member C" --evidence-label ethical --skip-persona-memory \
@@ -111,7 +111,7 @@ $CHAMBER append --file "${TRANSCRIPT}" --speaker host --type conclusion --finish
       "社区 issue 连续两个月侵占生产错误预算"
     ],
     "minorityReport": [
-      "工作流架构师坚持整体闭源：担心协议层开源后资产层边界被逐步侵蚀，且该侵蚀不可逆"
+      "流程架构师坚持整体闭源：担心协议层开源后资产层边界被逐步侵蚀，且该侵蚀不可逆"
     ],
     "unresolvedQuestions": [
       "资产层边界由谁在每次发布前复核，尚未指定负责人"

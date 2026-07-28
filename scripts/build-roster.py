@@ -569,11 +569,17 @@ def check(roster: dict[str, Any]) -> int:
     """Verify the committed outputs are current and the roster is coherent."""
     failures: list[str] = []
 
+    def substantive(text: str) -> list[str]:
+        # `generatedAt` is today's date, so comparing it would make --check fail
+        # every day after a regeneration for no reason at all. Drift in the
+        # roster itself still fails; a fresh calendar does not.
+        return [ln for ln in text.splitlines() if '"generatedAt"' not in ln]
+
     for path, expected in ((OUT_ROSTER, json.dumps(roster, ensure_ascii=False, indent=2) + "\n"),
                            (OUT_INDEX, render_index(roster))):
         if not path.exists():
             failures.append(f"{path.relative_to(ROOT)} is missing — run build-roster.py")
-        elif path.read_text(encoding="utf-8") != expected:
+        elif substantive(path.read_text(encoding="utf-8")) != substantive(expected):
             failures.append(f"{path.relative_to(ROOT)} is stale — run build-roster.py")
 
     if roster["counts"]["lens"] != 18:

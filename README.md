@@ -195,6 +195,13 @@ base weight — rather than looping until everyone agrees. Unanimity has no boun
 genuine dissenter means it never terminates, and the only ways out are exhausting the user
 or quietly discarding the dissent.
 
+## Design the interface
+
+`docs/design/` holds a high-fidelity UI prompt per screen — convene, stage, transcript,
+weighted tally, jury flow, verdict, roster, ledger — each independently pasteable, each
+carrying real data from `fixtures.md` rather than placeholders. Regenerate that data with
+`python3 scripts/build-design-fixtures.py` whenever the roster changes.
+
 ## Memory and the outcome ledger
 
 Seats carry memory between sessions. Each has a `profile.md`, `knowledge.md`, `memory.md`

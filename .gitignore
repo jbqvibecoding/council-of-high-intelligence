@@ -60,6 +60,9 @@ htmlcov/
 configs/provider-model-slots.local.yaml
 configs/provider-model-slots.local.yml
 
+# Ledger entries written by demo/fixture runs (real sessions are committed deliberately)
+memory/ledger/meeting-*.md
+
 # Scratch output
 tmp/
 temp/

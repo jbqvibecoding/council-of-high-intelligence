@@ -373,6 +373,44 @@ if [[ "${lens_store_count}" != "${agent_count}" ]]; then
 fi
 pass "All ${agent_count} lens seats have a persona store"
 
+# Design prompts. The fixture file is what makes a design prototype show real
+# numbers instead of invented ones, so a stale fixture is a real defect: the
+# prototype would display figures that were never true.
+if [[ -d "docs/design" ]]; then
+  for design_doc in README.md 00-master-brief.md fixtures.md 01-convene.md 02-stage.md \
+                    03-feed.md 04-tally.md 05-jury.md 06-verdict.md 07-roster.md 08-ledger.md; do
+    [[ -f "docs/design/${design_doc}" ]] || fail "docs/design/${design_doc} is missing"
+  done
+  pass "Design prompt suite complete (8 screens + master brief + fixtures)"
+
+  if python3 scripts/build-design-fixtures.py --check >/dev/null 2>&1; then
+    pass "Design fixtures are current"
+  else
+    fail "docs/design/fixtures.md is stale — run python3 scripts/build-design-fixtures.py"
+  fi
+
+  # Every seat id quoted in a design prompt must exist in the roster. A prompt
+  # naming a seat that was renamed or removed would have a designer building a
+  # screen around someone who is not on the panel.
+  python3 - <<'DESIGN_SEAT_IDS'
+import json, re, sys
+from pathlib import Path
+roster = {s["id"] for s in json.load(open("roster/roster.json"))["seats"]}
+missing = {}
+for doc in sorted(Path("docs/design").glob("*.md")):
+    ids = set(re.findall(r'"(?:roleId|speakerId|owner)":\s*"([a-z][a-z0-9-]+)"', doc.read_text()))
+    absent = sorted(i for i in ids if i not in roster and i != "host")
+    if absent:
+        missing[doc.name] = absent
+if missing:
+    sys.exit(f"design prompts reference unknown seats: {missing}")
+DESIGN_SEAT_IDS
+  if [[ $? -ne 0 ]]; then fail "a design prompt references a seat that is not in the roster"; fi
+  pass "Design prompts reference only real roster seats"
+else
+  warn "docs/design/ is missing (design prompt suite)"
+fi
+
 # --- Fusion parity across all four host protocols ---
 # The mirrors are where feature drift shipped before. Every fusion feature is
 # checked in every host file, not just the canonical one.
