@@ -20,12 +20,19 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME}"
           ARCHIVE="council-of-high-intelligence-${VERSION}.tar.gz"
+          # demos/ ships: fusion-chamber-demo.sh is the end-to-end acceptance
+          # run and the data source build-design-fixtures.py regenerates from.
+          # Excluding it, as this workflow used to, produced a release that
+          # could neither self-check nor rebuild its own design fixtures.
           tar --exclude='./.git' \
               --exclude='./.github' \
-              --exclude='./demos' \
               --exclude='.DS_Store' \
               --exclude='./.gstack' \
               --exclude='*.log' \
+              --exclude='./node_modules' \
+              --exclude='./viewer/react-viewer/node_modules' \
+              --exclude='./viewer/react-viewer/dist' \
+              --exclude='./memory/ledger/meeting-*.md' \
               -czf "../${ARCHIVE}" .
           echo "ARCHIVE=$(pwd)/../${ARCHIVE}" >> "$GITHUB_ENV"
 

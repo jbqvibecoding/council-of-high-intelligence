@@ -455,6 +455,32 @@ for skill_file in SKILL.md SKILL.codex.md SKILL.gemini.md SKILL.opencode.md; do
 done
 pass "Jury Q-flow and weighted termination wired in all four host protocols"
 
+# --- Standalone-package checks ---
+# This repository is also shipped as a tarball that someone extracts with no
+# git, no node_modules and no prior context. These files are what make that
+# extract usable on its own.
+
+for standalone_file in QUICKSTART.md requirements.txt docs/HANDOVER.zh-CN.md scripts/verify-package.sh; do
+  [[ -f "${standalone_file}" ]] || fail "${standalone_file} is missing (standalone package would not be self-sufficient)"
+done
+[[ -x "scripts/verify-package.sh" ]] || fail "scripts/verify-package.sh is not executable"
+pass "Standalone package files present (quickstart, requirements, handover, self-check)"
+
+# PyYAML is needed only to regenerate the roster, never to run a meeting. If
+# the runtime ever grows a third-party import, the quickstart's "only python3"
+# promise silently becomes false, so assert it here rather than in prose.
+if grep -qE "^\s*(import|from)\s+(yaml|requests|jinja2|pydantic|click)\b" runtime/chamber.py; then
+  fail "runtime/chamber.py gained a third-party import — QUICKSTART promises the meeting runtime is stdlib-only"
+fi
+pass "Meeting runtime is still dependency-free (stdlib only)"
+
+# The release tarball must ship demos/: fusion-chamber-demo.sh is the
+# end-to-end acceptance run and the source build-design-fixtures.py reads.
+if grep -q -- "--exclude='./demos'" .github/workflows/release.yml; then
+  fail "release.yml excludes demos/ — the release could neither self-check nor rebuild its design fixtures"
+fi
+pass "Release tarball ships demos/"
+
 # --- Install script checks ---
 
 if command -v shellcheck >/dev/null 2>&1; then

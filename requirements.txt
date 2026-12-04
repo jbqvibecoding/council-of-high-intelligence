@@ -1,0 +1,8 @@
+# 运行一场会议不需要任何第三方包。
+# runtime/chamber.py 只用标准库，demos/fusion-chamber-demo.sh 也一样。
+#
+# 下面这一条只在重新生成 roster 时需要：
+#   scripts/build-roster.py            读取 18 份席位文件的 YAML frontmatter
+#   scripts/convert-agents-opencode.py 转换席位定义给 opencode 用
+# 没装它，会议照跑；只是 roster 改不了。
+PyYAML>=6.0
